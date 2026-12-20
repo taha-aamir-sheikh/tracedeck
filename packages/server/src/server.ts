@@ -187,11 +187,12 @@ export async function startServer(
       csrf,
       gone: gone.signal,
     };
-    const data = await inOrder(isFirstScreen(params), () =>
-      readApi(source, path, params),
-    );
-    if (data === null) sendText(response, 404, "Not found");
-    else send(response, 200, "application/json", safeJson(data));
+    // Sending is part of it, or the next calculation would start just before.
+    await inOrder(isFirstScreen(params), async () => {
+      const data = await readApi(source, path, params);
+      if (data === null) sendText(response, 404, "Not found");
+      else send(response, 200, "application/json", safeJson(data));
+    });
   };
 
   const handle = (request: IncomingMessage, response: ServerResponse): void => {
