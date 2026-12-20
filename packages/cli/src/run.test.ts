@@ -67,6 +67,9 @@ async function write(path: string, content: string): Promise<void> {
   await writeFile(path, content);
 }
 
+let claudeFolder: string | undefined;
+afterEach(() => (claudeFolder = undefined));
+
 async function cli(
   ...args: string[]
 ): Promise<{ code: number; out: string; err: string }> {
@@ -74,6 +77,7 @@ async function cli(
   let err = "";
   const code = await run(args, {
     home,
+    claudeFolder,
     now: () => NOW,
     timeZone: "UTC",
     out: (text) => (out += text),
@@ -181,7 +185,7 @@ describe("safety", () => {
     const evil = join(home, "gone", "sh\u001b[31mop\u202e\u009b2J");
     await write(log, reply("a", NOW - HOUR, evil));
     const text = await cli("sessions");
-    expect(text.out).toContain("sh[31mop2J");
+    expect(text.out).toContain("sh[31mop[U+202E]2J");
     const json = await cli("sessions", "--json");
     for (const { out } of [text, json])
       expect(out).not.toMatch(/[^\P{Cc}\n]|\p{Cf}/u);
@@ -216,6 +220,52 @@ describe("safety", () => {
       "junction",
     );
     expect((await sessions()).sessions).toHaveLength(1);
+  });
+});
+
+describe("unusual folders", () => {
+  test("reads the logs from CLAUDE_CONFIG_DIR, and never exports into it", async () => {
+    claudeFolder = join(home, "moved claude");
+    await write(
+      join(claudeFolder, "projects", "-work-shop", "session-1.jsonl"),
+      reply("a"),
+    );
+    expect(await output()).toBe(50_000);
+    const { code } = await cli(
+      "export",
+      "--out",
+      join(claudeFolder, "out.csv"),
+    );
+    expect(code).not.toBe(0);
+    expect(await readdir(claudeFolder)).toEqual(["projects"]);
+  });
+
+  test("a missing logs folder is explained, and nothing is created in it", async () => {
+    const { code, out, err } = await cli("summary");
+    expect(code).toBe(1);
+    expect(out + err).toMatch(/no .*logs/i);
+    expect(await readdir(home)).not.toContain(".claude");
+  });
+
+  test("spaces and letters of any language work in paths", async () => {
+    const folder = join(home, "Zoë Müller 東京 данные");
+    claudeFolder = join(folder, ".claude");
+    const name = "-work-Zoë Müller 東京";
+    await write(
+      join(claudeFolder, "projects", name, "session 1.jsonl"),
+      reply("a", NOW - HOUR, join(folder, "café проект")),
+    );
+    const [session] = (await sessions()).sessions;
+    expect(session?.project).toBe("café проект");
+  });
+
+  test("paths longer than 260 characters work", async () => {
+    const long = "a".repeat(120);
+    await write(
+      join(home, ".claude", "projects", long, long, "subagents", "x.jsonl"),
+      reply("a", NOW - HOUR, join(home, long, long, long)),
+    );
+    expect(await output()).toBe(50_000);
   });
 });
 

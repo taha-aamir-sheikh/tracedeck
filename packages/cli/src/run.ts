@@ -1,9 +1,8 @@
-import { join } from "node:path";
-import { redact, redactDeep, reportQuery } from "@tracedeck/core";
-import { LogStore, type OnProgress } from "@tracedeck/server";
+import { plainLine, redact, redactDeep, reportQuery } from "@tracedeck/core";
+import { LogStore, projectsFolder, type OnProgress } from "@tracedeck/server";
 import { HELP, readOptions, type Command } from "./args.js";
 import { exportData } from "./exportData.js";
-import { clean, safeJson } from "./format.js";
+import { safeJson } from "./format.js";
 import type { Report, ReportInput } from "./report.js";
 import { serve } from "./serve.js";
 import { sessionsReport } from "./sessionsReport.js";
@@ -12,6 +11,8 @@ import { windowsReport } from "./windowsReport.js";
 
 export interface Environment {
   readonly home: string;
+  /** Where Claude Code keeps its files, if that is not `.claude` in the home folder. */
+  readonly claudeFolder?: string | undefined;
   readonly now: () => number;
   readonly timeZone: string;
   readonly out: (text: string) => void;
@@ -52,7 +53,7 @@ export async function run(
   env: Environment,
 ): Promise<number> {
   const warn = (message: string): void => {
-    env.err(`${clean(message)}\n`);
+    env.err(`${plainLine(message)}\n`);
   };
   let options: ReturnType<typeof readOptions>;
   try {
@@ -68,11 +69,10 @@ export async function run(
   }
 
   const onProgress = env.showProgress ? progressLine(env.err) : () => undefined;
-  const store = await LogStore.open({ home: env.home, onProgress, warn });
+  const { home, claudeFolder } = env;
+  const store = await LogStore.open({ home, claudeFolder, onProgress, warn });
   if (!store) {
-    warn(
-      `No Claude Code logs found in ${join(env.home, ".claude", "projects")}.`,
-    );
+    warn(`No Claude Code logs found in ${projectsFolder(home, claudeFolder)}.`);
     return 1;
   }
   await store.save().catch(() => {
