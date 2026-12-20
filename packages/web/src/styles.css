@@ -42,15 +42,19 @@
 body,
 h1,
 h2,
+h3,
 p,
+pre,
 ul,
+ol,
 dl,
 dd {
   margin: 0;
   padding: 0;
 }
 
-ul {
+ul,
+ol {
   list-style: none;
 }
 
@@ -90,7 +94,12 @@ button {
   white-space: nowrap;
 }
 
-button:hover,
+button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+button:enabled:hover,
 select:hover {
   border-color: var(--muted);
 }
@@ -388,7 +397,7 @@ dialog::backdrop {
 }
 
 dialog dl {
-  margin: 12px 0 16px;
+  margin: 4px 0 16px;
 }
 
 dialog dl div {
@@ -415,6 +424,12 @@ h1 {
 h2 {
   font-size: 13px;
   font-weight: 600;
+}
+
+h3 {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .title-row {
@@ -523,7 +538,8 @@ h2 {
 .columns {
   display: grid;
   gap: 32px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Wide enough for most sentences of "Worth a look" to stay on one line. */
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
 .rows li {
@@ -552,6 +568,87 @@ h2 {
 
 .session-title {
   overflow-wrap: anywhere;
+}
+
+.secret {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--secondary);
+  font: 11px var(--mono);
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.added {
+  color: var(--ok);
+}
+
+.removed {
+  color: var(--danger);
+}
+
+/* Stacked rows, instead of tables on small screens */
+
+.stack-row {
+  align-items: center;
+  display: grid;
+  gap: 2px 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 10px 12px;
+  position: relative;
+}
+
+.stack-row + .stack-row {
+  border-top: 1px solid var(--line);
+}
+
+.stack-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-title a {
+  text-decoration: none;
+}
+
+/* Makes the whole row open the link. */
+.stack-title a::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+.stack-title a:focus-visible {
+  outline: none;
+}
+
+.stack-title a:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.stack-side {
+  font: 12px/1.55 var(--mono);
+  justify-self: end;
+}
+
+.sort {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 12px;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pager {
+  align-items: center;
+  color: var(--secondary);
+  display: flex;
+  font: 12px var(--mono);
+  gap: 16px;
+  margin-top: 12px;
 }
 
 /* Tables */
@@ -662,6 +759,423 @@ th.number button {
 
 .status.idle {
   color: var(--muted);
+}
+
+/* Replay */
+
+.replay-header {
+  display: grid;
+  gap: 12px;
+  margin-top: -20px;
+}
+
+.replay-title {
+  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  justify-content: space-between;
+}
+
+.replay-title h1 {
+  flex: 1 1 320px;
+}
+
+.actions,
+.filters,
+.player {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.replay-header .facts {
+  gap: 8px 32px;
+}
+
+.replay-header .facts dd {
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.replay {
+  display: grid;
+  gap: 12px 20px;
+  grid-template:
+    "filters filters" auto
+    "list side" clamp(320px, calc(100vh - 392px), 760px)
+    "bottom bottom" auto / minmax(0, 5fr) minmax(0, 7fr);
+  margin-top: -12px;
+}
+
+.filters {
+  grid-area: filters;
+}
+
+.file-filter {
+  align-items: center;
+  border-color: var(--accent);
+  display: flex;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.path {
+  font: 12px/1.55 var(--mono);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.file-filter .path,
+.files .path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-list {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  grid-area: list;
+  overflow: hidden auto;
+  overflow-anchor: none;
+  position: relative;
+}
+
+.step-list .empty {
+  padding: 12px;
+}
+
+.step {
+  align-items: center;
+  border: 0;
+  border-radius: 0;
+  display: grid;
+  gap: 10px;
+  /* Fits times up to 999:59:59. */
+  grid-template-columns: 66px 46px minmax(0, 1fr) auto;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  text-align: left;
+  width: 100%;
+}
+
+.step:focus-visible {
+  outline-offset: -2px;
+}
+
+.step:enabled:hover {
+  background: var(--panel);
+}
+
+.step[aria-current] {
+  background: var(--line);
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.step-time,
+.step-tokens,
+.step-number {
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.step-time {
+  text-align: right;
+}
+
+.step[aria-current] .step-time,
+.step[aria-current] .step-tokens,
+.step[aria-current] .tag {
+  color: var(--secondary);
+}
+
+.step-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag {
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.tag.prompt {
+  color: var(--text);
+}
+
+.tag.error,
+.step[aria-current] .tag.error {
+  color: var(--danger);
+}
+
+.replay-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  grid-area: side;
+  min-height: 0;
+}
+
+.inspector {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 12px 16px 16px;
+  position: relative;
+}
+
+.inspector header {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: space-between;
+}
+
+.inspector-part {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.inspector pre,
+.diff {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  width: 100%;
+}
+
+.prose {
+  font-family: inherit;
+}
+
+.code {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 12px/1.6 var(--mono);
+  padding: 8px 12px;
+}
+
+.cut {
+  color: var(--muted);
+  display: block;
+}
+
+.diff {
+  padding: 4px 0;
+}
+
+.diff > div {
+  display: grid;
+  grid-template-columns: 36px 36px 20px minmax(0, 1fr);
+  min-height: 19px;
+  padding-right: 8px;
+}
+
+.diff .added {
+  background: rgb(52 211 153 / 10%);
+}
+
+.diff .removed {
+  background: rgb(244 63 94 / 10%);
+}
+
+.diff .line {
+  color: var(--text);
+}
+
+.diff .same .line,
+.diff .gap .line {
+  color: var(--secondary);
+}
+
+.line-number {
+  color: var(--muted);
+  text-align: right;
+}
+
+.mark {
+  text-align: center;
+}
+
+.file-line {
+  display: flex;
+  flex-wrap: wrap;
+  font: 12px/1.55 var(--mono);
+  gap: 0 12px;
+}
+
+.step-link {
+  border: 0;
+  display: flex;
+  gap: 12px;
+  height: auto;
+  padding: 2px 0;
+  text-align: left;
+  white-space: normal;
+}
+
+.step-link > span:last-child {
+  overflow-wrap: anywhere;
+  text-decoration: underline var(--muted);
+  text-underline-offset: 3px;
+}
+
+.step-number {
+  flex: none;
+  line-height: 20px;
+}
+
+.reads [aria-current] .step-number {
+  color: var(--accent);
+}
+
+.files {
+  flex: 0 1 auto;
+  max-height: 40%;
+  overflow: hidden auto;
+  position: relative;
+}
+
+.files .section-head {
+  margin-bottom: 4px;
+}
+
+.files .empty {
+  padding: 0;
+}
+
+.files button {
+  border: 0;
+  border-radius: 4px;
+  display: flex;
+  font: 12px var(--mono);
+  gap: 12px;
+  height: 26px;
+  padding: 0 8px;
+  text-align: left;
+  width: 100%;
+}
+
+.files button .path {
+  flex: 1;
+}
+
+.files button:hover {
+  background: var(--panel);
+}
+
+.files button:focus-visible {
+  outline-offset: -2px;
+}
+
+.files [aria-pressed="true"] {
+  background: var(--line);
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.replay-bottom {
+  align-items: start;
+  display: grid;
+  gap: 12px 20px;
+  grid-area: bottom;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.play {
+  width: 64px;
+}
+
+.scrubber-track {
+  position: relative;
+}
+
+.scrubber-track:focus-within {
+  border-radius: 2px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.scrubber svg {
+  border-bottom: 1px solid var(--line);
+  display: block;
+  height: 48px;
+  width: 100%;
+}
+
+/* The drawing below shows the position, so the control itself is invisible. */
+.scrubber input {
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  padding: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.token-bars {
+  fill: #4a515e;
+}
+
+.edit-marks {
+  stroke: var(--secondary);
+  stroke-width: 2;
+}
+
+.error-marks {
+  stroke: var(--danger);
+  stroke-width: 2;
+}
+
+.position {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.scrubber-legend {
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font: 12px/1.55 var(--mono);
+  gap: 0 16px;
+  margin-top: 4px;
+}
+
+.scrubber-legend > :first-child {
+  color: var(--text);
+  min-width: 52px;
+}
+
+.scrubber-legend [class$="-key"]::before {
+  background: #4a515e;
+  content: "";
+  display: inline-block;
+  height: 8px;
+  margin-right: 6px;
+  width: 4px;
+}
+
+.scrubber-legend .edit-key::before {
+  background: var(--secondary);
+}
+
+.scrubber-legend .error-key::before {
+  background: var(--danger);
+}
+
+.scrubber-end {
+  margin-left: auto;
 }
 
 /* States */
@@ -842,7 +1356,45 @@ svg text {
   }
 }
 
-@media (width <= 600px) {
+@media (width <= 900px) {
+  .replay {
+    grid-template:
+      "filters" auto
+      "list" 320px
+      "side" auto
+      "bottom" auto / minmax(0, 1fr);
+  }
+
+  .inspector {
+    flex: none;
+    max-height: 60vh;
+  }
+}
+
+@media (width <= 640px) {
+  .replay {
+    grid-template:
+      "filters" auto
+      "list" 70vh
+      "bottom" auto
+      "side" auto / minmax(0, 1fr);
+  }
+
+  .step-list .inspector {
+    border-radius: 0;
+    border-width: 1px 0;
+    max-height: none;
+    padding: 12px;
+  }
+
+  .files {
+    max-height: none;
+  }
+
+  .replay-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .top-bar {
     position: static;
   }

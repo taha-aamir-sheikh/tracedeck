@@ -1,10 +1,9 @@
 import type { SessionList, SessionRow } from "@tracedeck/server";
-import { useState } from "react";
 import type { Loadable } from "../api.js";
 import { duration, percent } from "../format.js";
 import { useNames, type Names } from "../names.js";
 import { Link, sessionPath } from "../router.js";
-import { Empty, Loaded, Section } from "../ui.js";
+import { CopyButton, Empty, Loaded, Section } from "../ui.js";
 
 type Signal = SessionRow["waste"][number];
 
@@ -14,6 +13,7 @@ interface Finding {
 }
 
 const PER_KIND = 2;
+const MAX_TITLE = 40;
 const KINDS = ["high-context", "repeated-failure", "long-session"] as const;
 
 function severity(signal: Signal): number {
@@ -36,9 +36,19 @@ export function findings(sessions: readonly SessionRow[]): Finding[] {
   );
 }
 
+function shortTitle(title: string): string {
+  return title.length > MAX_TITLE
+    ? `${title.slice(0, MAX_TITLE - 1).trimEnd()}…`
+    : title;
+}
+
 function sentence({ session, signal }: Finding, names: Names): string {
   const { project, title } = session;
-  const name = title === null ? "A session" : `“${names.text(title, project)}”`;
+  // Names are masked first, because a name that was cut could not be found.
+  const name =
+    title === null
+      ? "A session"
+      : `“${shortTitle(names.text(title, project))}”`;
   const where = `${name} in ${names.project(project)}`;
   if (signal.kind === "high-context")
     return `${where} filled ${percent(signal.peakShare)} of its context window.`;
@@ -47,31 +57,15 @@ function sentence({ session, signal }: Finding, names: Names): string {
   return `${where} ran for ${duration(signal.activeMs)} of active time.`;
 }
 
-function CopyButton({ command }: { readonly command: string }) {
-  const [label, setLabel] = useState(`Copy ${command}`);
-  const copy = (): void => {
-    navigator.clipboard.writeText(command).then(
-      () => {
-        setLabel("Copied");
-      },
-      () => {
-        setLabel(`Type ${command}`);
-      },
-    );
-  };
-  return (
-    <button type="button" onClick={copy} aria-live="polite">
-      {label}
-    </button>
-  );
-}
-
 function Action({ session, signal }: Finding) {
   if (signal.kind === "repeated-failure")
     return <Link to={sessionPath(session.id)}>Open replay</Link>;
+  const command = signal.kind === "high-context" ? "/compact" : "/clear";
   return (
     <CopyButton
-      command={signal.kind === "high-context" ? "/compact" : "/clear"}
+      label={`Copy ${command}`}
+      text={() => command}
+      onFailure={`Type ${command}`}
     />
   );
 }

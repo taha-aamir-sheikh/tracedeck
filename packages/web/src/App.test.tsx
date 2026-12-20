@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App.js";
 import { navigate } from "./router.js";
-import { running, session, summary } from "./testing/data.js";
-import { show } from "./testing/render.js";
+import { replay, running, session, step, summary } from "./testing/data.js";
+import { setNarrow, show } from "./testing/render.js";
 
 const SESSIONS = [
   session(),
@@ -44,6 +44,14 @@ beforeEach(() => {
     "/api/summary": summary(),
     "/api/projects": summary().projects,
     "/api/sessions": { coverage: "", plan: "pro", sessions: SESSIONS },
+    "/api/sessions/session-2": replay({
+      ...SESSIONS[1],
+      steps: [
+        step({
+          text: "Publish /home/robin/acme/docs-site/build.sh, not StorefrontPage",
+        }),
+      ],
+    }),
   };
   vi.stubGlobal("fetch", (path: string) => {
     asked.push(path);
@@ -70,9 +78,6 @@ beforeEach(() => {
     },
   );
   HTMLDialogElement.prototype.close = vi.fn();
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 describe("app", () => {
@@ -118,8 +123,6 @@ describe("app", () => {
         "docs site",
         "robin",
         "acme",
-        "basket.ts",
-        "build.sh",
       ])
         expect(html).not.toContain(name);
       expect(html).toContain("project a");
@@ -133,7 +136,9 @@ describe("app", () => {
     act(() => {
       navigate("/sessions/session-2");
     });
-    await screen.findByText(/replay is not built yet/);
+    await screen.findByText(
+      /Publish …\/Project A\/build.sh, not Project BPage/,
+    );
     check();
     expect(localStorage.getItem("tracedeck:hide-names")).toBe("1");
   });
@@ -188,6 +193,55 @@ describe("SessionsPage", () => {
     fireEvent.click(await screen.findByText("docs-site", { selector: "td" }));
     expect(location.pathname).toBe("/sessions/session-2");
     await screen.findByRole("heading", { level: 1, name: /Publish docs/ });
+  });
+
+  const many = Array.from({ length: 2000 }, (_session, index) =>
+    session({
+      id: `session-${index}`,
+      title: `Title ${String(index).padStart(4, "0")}`,
+      startedAt: new Date(Date.UTC(2026, 0, 14) - index * 60_000).toISOString(),
+    }),
+  );
+
+  test("shows 2,000 sessions in pages of 50, and stays fast", async () => {
+    answers["/api/sessions"] = { coverage: "", plan: "pro", sessions: many };
+    show(<App />);
+    await screen.findByText("2,000 sessions");
+    expect(titles()).toHaveLength(50);
+    expect(titles()[0]).toContain("Title 0000");
+    const button = (name: string) =>
+      screen.getByRole<HTMLButtonElement>("button", { name });
+    expect(button("Previous").disabled).toBe(true);
+    fireEvent.click(button("Next"));
+    expect(screen.getByText("51–100 of 2,000")).toBeTruthy();
+    expect(titles()[0]).toContain("Title 0050");
+
+    const started = performance.now();
+    fireEvent.click(button("Title"));
+    fireEvent.click(button("Title"));
+    const ms = (performance.now() - started) / 2;
+    console.info(`Sorted 2,000 sessions in ${Math.round(ms)} ms`);
+    expect(ms).toBeLessThan(1000);
+    expect(titles()[0]).toContain("Title 1999");
+    expect(screen.getByText("1–50 of 2,000")).toBeTruthy();
+  });
+
+  test("stacks the sessions on a phone, and still sorts them", async () => {
+    setNarrow(true);
+    show(<App />);
+    await screen.findByText("2 sessions");
+    expect(screen.queryByRole("table")).toBeNull();
+    const list = (): (string | null)[] =>
+      within(screen.getByRole("list", { name: "Sessions" }))
+        .getAllByRole("listitem")
+        .map(({ textContent }) => textContent);
+    expect(list()[1]).toMatch(
+      /^Fix the cart total in storefront≈ \$12\.50storefront · Jan 13, .* · 1h 0mIdle$/,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
+      target: { value: "Value" },
+    });
+    expect(list()[0]).toContain("Fix the cart");
   });
 
   test("shows loading, empty and error states", async () => {

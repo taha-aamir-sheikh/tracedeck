@@ -13,6 +13,7 @@ import {
   type Row,
 } from "@tracedeck/core/fixtures";
 import { describe, expect, test } from "vitest";
+import type { SessionReplay } from "./api.js";
 import { startHarness, type Harness } from "./testing/harness.js";
 
 const NOW = MONDAY + HOUR;
@@ -319,7 +320,7 @@ describe("what it sends", () => {
     expect(await list("project=sho")).toEqual([]);
   });
 
-  test("session detail with a huge tool output stays under 2,000 characters per step", async () => {
+  test("session detail with a huge tool output stays small", async () => {
     const huge = "some output text\n".repeat(300_000);
     const result = (id: string, tool: string, failed: boolean): Row =>
       resultRow(id, MONDAY, tool, failed, {
@@ -345,21 +346,23 @@ describe("what it sends", () => {
       result("r2", "tool-2", true),
     ]);
     const { body } = await get("/api/sessions/session-1");
-    const { steps } = JSON.parse(body) as {
-      steps: { kind: string; title: string; detail: string }[];
-    };
+    const { steps } = JSON.parse(body) as SessionReplay;
     expect(steps.map(({ kind }) => kind)).toEqual([
       "prompt",
-      "command",
+      "run",
       "edit",
       "error",
     ]);
-    for (const { title, detail } of steps) {
-      expect(detail.length).toBeLessThanOrEqual(2000);
+    for (const { title, text, output } of steps.slice(1)) {
       expect(title.length).toBeLessThanOrEqual(120);
+      expect(text.length).toBeLessThanOrEqual(2000);
+      const shown = `${output?.head ?? ""}${output?.tail ?? ""}`;
+      expect(shown.length).toBeLessThanOrEqual(2000);
     }
-    expect(steps[1]?.detail).toContain("Output: 300,001 lines");
-    expect(body.length).toBeLessThan(10_000);
+    expect(steps[0]?.text).toHaveLength(20_000);
+    expect(steps[1]?.output?.hiddenLines).toBe(300_000 - 24);
+    expect(steps[2]?.diff).toMatchObject({ added: 300_000 });
+    expect(body.length).toBeLessThan(50_000);
   }, 20_000); // It reads 24 MB of text, which is slow on CI.
 
   test("bad and unknown API requests get 400 and 404", async () => {
@@ -419,6 +422,7 @@ describe("live updates", () => {
           cacheRead: 4000,
         },
         activity: [...Array<number>(14).fill(0), 20],
+        startedAt: new Date(at - 2000).toISOString(),
         durationMs: 2000,
         lastActiveAt: new Date(at).toISOString(),
       },

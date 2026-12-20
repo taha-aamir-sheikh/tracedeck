@@ -1,5 +1,7 @@
+import { MAX_PATH, shorten } from "./excerpt.js";
 import { usageOf } from "./pricing.js";
 import { COVERAGE, iso, type ReportQuery } from "./reportQuery.js";
+import type { Session } from "./sessions.js";
 import type { Tokens } from "./tokens.js";
 import { wasteSignals, type WasteSignal } from "./waste.js";
 
@@ -32,27 +34,31 @@ export interface SessionsData {
   readonly sessions: readonly SessionData[];
 }
 
+export const sessionData = (session: Session): SessionData => ({
+  id: session.id,
+  project: session.project,
+  repoRoot: session.repoRoot,
+  cwd: session.cwd,
+  startedAt: iso(session.startedAt),
+  endedAt: iso(session.endedAt),
+  activeMs: session.activeMs,
+  models: session.models,
+  prompts: session.prompts.map(({ at, words }) => ({ at: iso(at), words })),
+  toolCalls: session.toolCalls,
+  filesTouched: session.filesTouched.map((file) =>
+    file.length > MAX_PATH ? shorten(file, MAX_PATH) : file,
+  ),
+  errors: session.errors.map(({ at, tool }) => ({ at: iso(at), tool })),
+  tokens: session.tokens,
+  peakContextTokens: session.peakContextTokens,
+  valueUsd: usageOf(session.calls).valueUsd,
+  waste: wasteSignals(session),
+});
+
 export const sessionsData = ({ plan, recent }: ReportQuery): SessionsData => ({
   coverage: COVERAGE,
   plan,
   sessions: [...recent]
     .sort((a, b) => b.startedAt - a.startedAt)
-    .map((session) => ({
-      id: session.id,
-      project: session.project,
-      repoRoot: session.repoRoot,
-      cwd: session.cwd,
-      startedAt: iso(session.startedAt),
-      endedAt: iso(session.endedAt),
-      activeMs: session.activeMs,
-      models: session.models,
-      prompts: session.prompts.map(({ at, words }) => ({ at: iso(at), words })),
-      toolCalls: session.toolCalls,
-      filesTouched: session.filesTouched,
-      errors: session.errors.map(({ at, tool }) => ({ at: iso(at), tool })),
-      tokens: session.tokens,
-      peakContextTokens: session.peakContextTokens,
-      valueUsd: usageOf(session.calls).valueUsd,
-      waste: wasteSignals(session),
-    })),
+    .map(sessionData),
 });

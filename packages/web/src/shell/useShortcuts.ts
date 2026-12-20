@@ -8,7 +8,19 @@ const SEQUENCE_MS = 1000;
 
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement &&
-  target.closest("input, select, textarea, dialog") !== null;
+  target.closest("input:not([type=range]), select, textarea, dialog") !== null;
+
+/** Listens to single keys, except while typing. Returns a stop function. */
+export function onKeys(listener: (event: KeyboardEvent) => void): () => void {
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!isTyping(event.target)) listener(event);
+  };
+  addEventListener("keydown", onKey);
+  return () => {
+    removeEventListener("keydown", onKey);
+  };
+}
 
 export function useShortcuts(
   searchField: RefObject<HTMLInputElement | null>,
@@ -22,9 +34,7 @@ export function useShortcuts(
 
   useEffect(() => {
     let goPressedAt = -Infinity;
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (isTyping(event.target)) return;
+    return onKeys((event) => {
       const afterGo = event.timeStamp - goPressedAt < SEQUENCE_MS;
       goPressedAt = -Infinity;
       if (afterGo && event.key === "o") navigate("/");
@@ -37,10 +47,6 @@ export function useShortcuts(
         event.preventDefault();
         searchField.current?.focus();
       }
-    };
-    addEventListener("keydown", onKey);
-    return () => {
-      removeEventListener("keydown", onKey);
-    };
+    });
   }, [searchField]);
 }

@@ -1,15 +1,51 @@
 import type { RunningSession } from "@tracedeck/server";
 import { Meter } from "../charts/Meter.js";
 import { Sparkline } from "../charts/Sparkline.js";
-import { duration } from "../format.js";
+import { clock, duration } from "../format.js";
 import { useLive } from "../live.js";
-import { useNames } from "../names.js";
+import { LogText, useNames } from "../names.js";
 import { Link, sessionPath } from "../router.js";
-import { Empty, Loading, Section, TablePanel } from "../ui.js";
+import {
+  Empty,
+  Loading,
+  Section,
+  StackRow,
+  TablePanel,
+  useNarrow,
+} from "../ui.js";
+
+const Running = () => (
+  <span className="status">
+    <span className="dot" aria-hidden="true" /> Running
+  </span>
+);
+
+const Task = ({ task, project }: RunningSession) =>
+  task === null ? "No prompt yet" : <LogText text={task} project={project} />;
+
+const Context = ({ contextFill }: RunningSession) =>
+  contextFill === null ? "Unknown" : <Meter share={contextFill} warns />;
+
+function Stacked({ session }: { readonly session: RunningSession }) {
+  const names = useNames();
+  return (
+    <StackRow
+      to={sessionPath(session.id)}
+      title={<Task {...session} />}
+      facts={[
+        names.project(session.project),
+        clock(session.startedAt),
+        duration(session.durationMs),
+      ]}
+      value={<Context {...session} />}
+      status={<Running />}
+    />
+  );
+}
 
 function Row({ session }: { readonly session: RunningSession }) {
   const names = useNames();
-  const { id, project, task, contextFill, activity, durationMs } = session;
+  const { id, project, activity, durationMs } = session;
   return (
     <tr>
       <td className="dot-cell">
@@ -18,10 +54,10 @@ function Row({ session }: { readonly session: RunningSession }) {
       </td>
       <td>{names.project(project)}</td>
       <td className="text">
-        {task === null ? "No prompt yet" : names.text(task, project)}
+        <Task {...session} />
       </td>
       <td>
-        {contextFill === null ? "Unknown" : <Meter share={contextFill} warns />}
+        <Context {...session} />
       </td>
       <td>
         <Sparkline values={activity} label="Output over the last 30 minutes" />
@@ -34,12 +70,13 @@ function Row({ session }: { readonly session: RunningSession }) {
   );
 }
 
-interface RunningProps {
+interface RunningPanelProps {
   readonly project: string | null;
 }
 
-function Running({ project }: RunningProps) {
+function RunningSessions({ project }: RunningPanelProps) {
   const { running, status } = useLive();
+  const isNarrow = useNarrow();
   if (status === "stopped" || (running === null && status === "reconnecting"))
     return (
       <div className="failed" role="alert">
@@ -56,6 +93,14 @@ function Running({ project }: RunningProps) {
   );
   if (shown.length === 0)
     return <Empty>No session was active in the last 2 minutes.</Empty>;
+  if (isNarrow)
+    return (
+      <ul className="panel" aria-label="Running now">
+        {shown.map((session) => (
+          <Stacked key={session.id} session={session} />
+        ))}
+      </ul>
+    );
   return (
     <TablePanel label="Running now">
       <thead>
@@ -82,8 +127,8 @@ function Running({ project }: RunningProps) {
   );
 }
 
-export const RunningPanel = ({ project }: RunningProps) => (
+export const RunningPanel = ({ project }: RunningPanelProps) => (
   <Section title="Running now">
-    <Running project={project} />
+    <RunningSessions project={project} />
   </Section>
 );

@@ -13,6 +13,8 @@ import {
   type Row,
 } from "@tracedeck/core/fixtures";
 
+import { replayLog } from "./demoReplay.js";
+
 /** A Wednesday. Made-up logs end here, so every run and every screenshot is the same. */
 export const DEMO_NOW = Date.UTC(2026, 0, 14, 14, 8);
 
@@ -27,7 +29,7 @@ export const DEMO_PROJECTS = [
   "infra-tools",
 ];
 /** Nothing of this may stay on a page while names are hidden. */
-export const DEMO_NAMES = [...DEMO_PROJECTS, "robin", "acme", "checkout.ts"];
+export const DEMO_NAMES = [...DEMO_PROJECTS, "robin", "acme"];
 export const DEMO_SECRET = `ghp_${randomText(36)}`;
 
 const PROMPTS = [
@@ -106,6 +108,9 @@ function logOf(plan: SessionPlan): Uint8Array {
 const sessionId = (index: number): string =>
   `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
 
+/** The session with every kind of step. */
+export const DEMO_REPLAY_ID = sessionId(3);
+
 function pastSessions(): SessionPlan[] {
   const random = randomNumbers(42);
   return Array.from({ length: 52 }, (_session, index) => {
@@ -151,7 +156,8 @@ const RUNNING: readonly SessionPlan[] = [
   },
 ];
 
-export const RUNNING_LOG = `-home-robin-acme-storefront/${sessionId(1)}.jsonl`;
+export const RUNNING_ID = sessionId(1);
+export const RUNNING_LOG = `-home-robin-acme-storefront/${RUNNING_ID}.jsonl`;
 
 /** Adds one prompt to a running demo session, as Claude Code would. */
 export const demoPrompt = (text: string): Uint8Array =>
@@ -175,5 +181,13 @@ export async function writeDemo(home: string): Promise<string> {
     const folder = `-home-robin-acme-${plan.project}`;
     await write(join(logs, folder, `${plan.id}.jsonl`), logOf(plan));
   }
+  await write(
+    join(logs, "-home-robin-acme-payments-api", `${DEMO_REPLAY_ID}.jsonl`),
+    replayLog(
+      DEMO_REPLAY_ID,
+      `${ROOT}/payments-api`,
+      DEMO_NOW - DAY - 4 * HOUR,
+    ),
+  );
   return logs;
 }

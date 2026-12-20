@@ -6,8 +6,35 @@ const SHORTCUTS = [
   [["g", "s"], "Go to Sessions"],
   [["h"], "Hide or show names"],
   [["?"], "Show this list"],
-  [["Esc"], "Close this list or leave the search"],
+  [["Esc"], "Close this list, the search or a replay"],
 ] as const;
+
+const REPLAY_SHORTCUTS = [
+  [["j"], "Next step"],
+  [["k"], "Previous step"],
+  [["Space"], "Play or pause"],
+  [["e"], "Next error"],
+  [["f"], "Choose which steps to show"],
+] as const;
+
+interface ShortcutListProps {
+  readonly shortcuts: typeof SHORTCUTS | typeof REPLAY_SHORTCUTS;
+}
+
+const ShortcutList = ({ shortcuts }: ShortcutListProps) => (
+  <dl>
+    {shortcuts.map(([keys, action]) => (
+      <div key={action}>
+        <dt>{action}</dt>
+        <dd>
+          {keys.map((key) => (
+            <kbd key={key}>{key}</kbd>
+          ))}
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
 
 interface ShortcutsDialogProps {
   readonly open: boolean;
@@ -23,18 +50,9 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
   return (
     <dialog ref={dialog} aria-labelledby="shortcuts-title" onClose={onClose}>
       <h2 id="shortcuts-title">Keyboard shortcuts</h2>
-      <dl>
-        {SHORTCUTS.map(([keys, action]) => (
-          <div key={action}>
-            <dt>{action}</dt>
-            <dd>
-              {keys.map((key) => (
-                <kbd key={key}>{key}</kbd>
-              ))}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <ShortcutList shortcuts={SHORTCUTS} />
+      <h3>In a replay</h3>
+      <ShortcutList shortcuts={REPLAY_SHORTCUTS} />
       <button type="button" onClick={onClose}>
         Close
       </button>

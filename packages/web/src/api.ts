@@ -4,6 +4,8 @@ import { useLive } from "./live.js";
 export interface Loadable<T> {
   readonly data: T | null;
   readonly failed: boolean;
+  /** The server answers, but has nothing at this path. */
+  readonly missing?: boolean;
   readonly reload: () => void;
 }
 
@@ -25,20 +27,24 @@ export function apiPath(
   return `/api/${name}?${params.toString()}`;
 }
 
+class NotFound extends Error {}
+
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(path);
+  if (response.status === 404) throw new NotFound(path);
   if (!response.ok) throw new Error(`${path} gave ${response.status}`);
   return (await response.json()) as T;
 }
 
-/** Loads an API path and loads it again on every change. Requests never overlap. */
-export function useApi<T>(path: string): Loadable<T> {
+/** Loads an API path, and again on every change if it `follows`. Requests never overlap. */
+export function useApi<T>(path: string, follows = true): Loadable<T> {
   const { onChange } = useLive();
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
     readonly path: string;
     readonly data: T | null;
     readonly failed: boolean;
+    readonly missing?: boolean;
   }>({ path, data: null, failed: false });
 
   useEffect(() => {
@@ -54,13 +60,14 @@ export function useApi<T>(path: string): Loadable<T> {
       try {
         const data = await getJson<T>(path);
         if (active) setState({ path, data, failed: false });
-      } catch {
+      } catch (error) {
+        const missing = error instanceof NotFound;
         // Numbers of this same path stay on screen. The live indicator shows the problem.
         if (active)
           setState((old) =>
             old.path === path && old.data !== null
               ? old
-              : { path, data: null, failed: true },
+              : { path, data: null, failed: true, missing },
           );
       }
       loading = false;
@@ -70,16 +77,17 @@ export function useApi<T>(path: string): Loadable<T> {
       }
     };
     void load();
-    const stop = onChange(() => void load());
+    const stop = follows ? onChange(() => void load()) : undefined;
     return () => {
       active = false;
-      stop();
+      stop?.();
     };
-  }, [path, attempt, onChange]);
+  }, [path, attempt, follows, onChange]);
 
   const reload = useCallback(() => {
     setState((old) => ({ ...old, failed: false }));
     setAttempt((count) => count + 1);
   }, []);
-  return { data: state.data, failed: state.failed, reload };
+  const { data, failed, missing = false } = state;
+  return { data, failed, missing, reload };
 }
