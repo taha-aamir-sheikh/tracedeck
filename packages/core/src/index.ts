@@ -1,1 +1,1 @@
-export const APP_NAME = "AgentDeck";
+export const APP_NAME = "TraceDeck";

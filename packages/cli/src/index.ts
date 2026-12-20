@@ -1,1 +1,1 @@
-export { APP_NAME } from "@agentdeck/core";
+export { APP_NAME } from "@tracedeck/core";

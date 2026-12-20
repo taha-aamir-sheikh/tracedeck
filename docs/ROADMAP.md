@@ -5,4 +5,4 @@
 3. **Dashboard UI:** show usage, 5-hour windows and weekly pace in the browser.
 4. **Session replay:** step through a past session from start to finish.
 5. **Plan and limits:** compare usage with the limits of the user's plan.
-6. **Launch:** publish the npm package, a demo site with sample data, and a README with a GIF. The npm name `agentdeck` belongs to an unrelated project, so settle the package name first.
+6. **Launch:** publish the npm package, a demo site with sample data, and a README with a GIF.

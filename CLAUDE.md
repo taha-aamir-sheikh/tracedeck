@@ -1,10 +1,10 @@
-# AgentDeck
+# TraceDeck
 
 These rules apply to every session that works on this repository.
 
 ## Product
 
-AgentDeck is an open-source, local-first, read-only dashboard for Claude Code sessions. It shows usage, 5-hour windows, weekly pace and session replay. It is built for subscription users first (Pro, Max, Ultra) and API users second. Users install it with `npx agentdeck`.
+TraceDeck is an open-source, local-first, read-only dashboard for Claude Code sessions. It shows usage, 5-hour windows, weekly pace and session replay. It is built for subscription users first (Pro, Max, Ultra) and API users second. Users install it with `npx tracedeck`.
 
 ## Security (non-negotiable)
 
