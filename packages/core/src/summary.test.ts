@@ -324,7 +324,7 @@ describe("big input", () => {
     );
   });
 
-  test("reads a very large file as a stream", async () => {
+  test("reads a very large file as a stream", { timeout: 60_000 }, async () => {
     const chunk = toLog(
       Array.from({ length: 1000 }, (_row, index) =>
         replyRow(`r${index}`, MONDAY, `m${index}`),

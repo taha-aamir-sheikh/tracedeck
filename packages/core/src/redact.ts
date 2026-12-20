@@ -23,7 +23,7 @@ const split = (
   count: number,
   end: string,
 ): string =>
-  `(?:${starts.map((start) => Array.from(start).join(GAP)).join("|")})(?:${GAP}${character}){${count}}${end.replace("*", `{0,${MAX}}`)}`;
+  `(?:${starts.map((start) => Array.from(start).join(GAP)).join("|")})(?:${GAP}${character}){${count}}${end}`;
 
 const SPLIT_SHAPES: readonly (readonly [type: string, pattern: RegExp])[] = (
   [
@@ -39,27 +39,34 @@ const SPLIT_SHAPES: readonly (readonly [type: string, pattern: RegExp])[] = (
           ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"],
           "[A-Za-z0-9]",
           36,
-          "[\\w.-]*",
+          `[\\w.-]{0,${MAX}}`,
         ),
     ],
-    ["github-token", START + split(["github_pat_"], "\\w", 82, "\\w*")],
-    ["anthropic-key", split(["sk-ant-"], "[\\w-]", 80, "[\\w-]*")],
+    [
+      "github-token",
+      START + split(["github_pat_"], "\\w", 82, `\\w{0,${MAX}}`),
+    ],
+    ["anthropic-key", split(["sk-ant-"], "[\\w-]", 80, `[\\w-]{0,${MAX}}`)],
     [
       "openai-key",
-      START + split(["sk-proj-", "sk-svcacct-"], "[\\w-]", 74, "[\\w-]*"),
+      START +
+        split(["sk-proj-", "sk-svcacct-"], "[\\w-]", 74, `[\\w-]{0,${MAX}}`),
     ],
-    ["openai-key", START + split(["sk-"], "[A-Za-z0-9]", 48, "[A-Za-z0-9]*")],
+    [
+      "openai-key",
+      START + split(["sk-"], "[A-Za-z0-9]", 48, `[A-Za-z0-9]{0,${MAX}}`),
+    ],
     [
       "stripe-key",
       split(
         ["sk_live_", "sk_test_", "rk_live_", "rk_test_"],
         "[A-Za-z0-9]",
         24,
-        "[A-Za-z0-9]*",
+        `[A-Za-z0-9]{0,${MAX}}`,
       ),
     ],
-    ["npm-token", split(["npm_"], "[A-Za-z0-9]", 36, "[A-Za-z0-9]*")],
-    ["google-key", split(["AIza"], "[\\w-]", 35, "[\\w-]*")],
+    ["npm-token", split(["npm_"], "[A-Za-z0-9]", 36, `[A-Za-z0-9]{0,${MAX}}`)],
+    ["google-key", split(["AIza"], "[\\w-]", 35, `[\\w-]{0,${MAX}}`)],
     [
       "jwt",
       `${TOKEN_START}eyJ[\\w-]{8,300}\\.(?:${GAP}[\\w-]){8,3000}\\.(?:${GAP}[\\w-]){43}[\\w-]{0,${MAX}}`,
