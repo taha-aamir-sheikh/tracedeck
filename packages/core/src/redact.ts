@@ -107,7 +107,9 @@ function looksRandom(value: string): boolean {
         entropy(sample) >= 4;
 }
 
-function hidePrivateKeys(text: string): string {
+function hidePrivateKeys(text: string, keepsLines: boolean): string {
+  const hidden = (key: string): string =>
+    `[hidden:private-key]${keepsLines ? key.replace(/[^\n]+/g, "") : ""}`;
   let result = "";
   let copied = 0;
   let opened: number | null = null;
@@ -115,21 +117,21 @@ function hidePrivateKeys(text: string): string {
     if (marker[1] === "BEGIN") {
       opened ??= marker.index;
     } else if (opened !== null) {
-      result += `${text.slice(copied, opened)}[hidden:private-key]`;
-      copied = marker.index + marker[0].length;
+      const end = marker.index + marker[0].length;
+      result += text.slice(copied, opened) + hidden(text.slice(opened, end));
+      copied = end;
       opened = null;
     }
   }
   if (opened === null) return result + text.slice(copied);
   const cutOff = PEM_BODY.test(text.slice(opened, opened + PEM_BODY_WITHIN));
   return cutOff
-    ? `${result}${text.slice(copied, opened)}[hidden:private-key]`
+    ? result + text.slice(copied, opened) + hidden(text.slice(opened))
     : result + text.slice(copied);
 }
 
-/** Replaces every secret in a text with "[hidden:<type>]". */
-export function redact(text: string): string {
-  let safe = hidePrivateKeys(text);
+function hideSecrets(text: string, keepsLines: boolean): string {
+  let safe = hidePrivateKeys(text, keepsLines);
   for (const [type, pattern] of SHAPES) {
     safe = safe.replace(pattern, (match) =>
       type !== "aws-key" && isPlaceholder(match) ? match : `[hidden:${type}]`,
@@ -181,6 +183,13 @@ export function redact(text: string): string {
   }
   return safe;
 }
+
+/** Replaces every secret in a text with "[hidden:<type>]". */
+export const redact = (text: string): string => hideSecrets(text, false);
+
+/** Redacts lines that belong together and gives back equally many lines. */
+export const redactLines = (lines: readonly string[]): string[] =>
+  hideSecrets(lines.join("\n"), true).split("\n");
 
 /** How many secrets of each type `redact` hides in a text. */
 export function countSecrets(text: string): Map<string, number> {

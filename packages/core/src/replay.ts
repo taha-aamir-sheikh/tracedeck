@@ -1,53 +1,68 @@
+import { loggedDiff, plannedDiff, type Diff } from "./diff.js";
+import {
+  excerpt,
+  MAX_PATH,
+  oneLine,
+  shorten,
+  type Excerpt,
+} from "./excerpt.js";
 import { asRecord, asString, type Json } from "./json.js";
 import { rowsIn } from "./lines.js";
-import { redact } from "./redact.js";
 import { iso } from "./reportQuery.js";
 import {
   blocksOf,
   changedFile,
-  LARGE_OUTPUT,
   readRow,
   replyTokens,
   textOf,
   typedTexts,
   wasDenied,
-  withoutTags,
   type LogRow,
 } from "./rows.js";
 import type { Tokens } from "./tokens.js";
 
 type LogBytes = AsyncIterable<Uint8Array> | Iterable<Uint8Array>;
 
-type StepKind =
-  "prompt" | "read" | "edit" | "command" | "tool" | "error" | "reply";
+type StepKind = "prompt" | "read" | "edit" | "run" | "tool" | "error" | "reply";
 
-export interface ReplayStep {
-  readonly at: string;
+interface StepContent {
   readonly kind: StepKind;
   readonly title: string;
-  readonly detail: string;
-  readonly filesChanged: readonly string[];
+  readonly tool: string | null;
+  /** A prompt, a reply, a command, or the input of another tool. */
+  readonly text: string;
+  readonly output: Excerpt | null;
+  /** The file that was read or edited. */
+  readonly file: string | null;
+  readonly diff: Diff | null;
+  /** Whether the call failed or was denied. */
+  readonly failed: boolean;
   /** Usage of the reply that this step began, so adding up all steps counts each reply once. */
   readonly tokens: Tokens | null;
 }
 
-interface StepDraft {
-  readonly at: number;
-  readonly kind: StepKind;
-  readonly tool: string;
-  readonly title: string;
-  detail: string;
-  filesChanged: readonly string[];
-  readonly tokens: Tokens | null;
+export interface ReplayStep extends StepContent {
+  readonly at: string;
+  /** For an error: the number of the step that failed, counting from 1. */
+  readonly call: number | null;
+  /** For an error: the next step where the same call worked, counting from 1. */
+  readonly fix: number | null;
 }
 
-const MAX_DETAIL = 2000;
-const MAX_TITLE = 120;
-const MAX_PATH = 500;
-/** An input and an output of these sizes fit in one detail together. */
-const MAX_TOOL_INPUT = 990;
+type StepDraft = { -readonly [Key in keyof StepContent]: StepContent[Key] } & {
+  readonly at: number;
+  /** What the call works on, to find out when it worked again. */
+  readonly target: string;
+  worked: boolean;
+  readonly cause: StepDraft | null;
+};
 
-const READ_TOOLS = new Set(["Read", "Grep", "Glob", "LS", "NotebookRead"]);
+const MAX_TEXT = 20_000;
+const MAX_INPUT = 2000;
+const MAX_TITLE = 120;
+
+const SEARCH_TOOLS = new Set(["Grep", "Glob", "LS"]);
+const READ_TOOLS = new Set(["Read", "NotebookRead"]);
 const COMMAND_TOOLS = new Set(["Bash", "PowerShell"]);
 /** Inputs that say best what a tool call is about, in this order. */
 const TARGETS = [
@@ -60,16 +75,6 @@ const TARGETS = [
   "query",
   "url",
 ];
-const CONTENTS = ["command", "new_string", "content", "new_source"];
-
-/** Redacts before cutting, because half a secret would no longer be recognized. */
-function shorten(text: string, max: number): string {
-  const safe = redact(text);
-  return safe.length > max ? `${safe.slice(0, max - 3)}...` : safe;
-}
-
-const oneLine = (text: string, max: number): string =>
-  shorten(withoutTags(redact(text)).replace(/\s+/g, " ").trim(), max);
 
 function firstString(record: Json, names: readonly string[]): string | null {
   for (const name of names) {
@@ -79,18 +84,24 @@ function firstString(record: Json, names: readonly string[]): string | null {
   return null;
 }
 
-function outputDetail(text: string): string {
-  if (text.length <= LARGE_OUTPUT) return shorten(text, LARGE_OUTPUT);
-  const lines = text.split("\n").length.toLocaleString("en-US");
-  const characters = text.length.toLocaleString("en-US");
-  return `Output: ${lines} lines, ${characters} characters (not shown)`;
+function kindOf(name: string, editedFile: string | null): StepKind {
+  if (editedFile !== null) return "edit";
+  if (READ_TOOLS.has(name) || SEARCH_TOOLS.has(name)) return "read";
+  return COMMAND_TOOLS.has(name) ? "run" : "tool";
 }
 
-function kindOf(name: string, file: string | null): StepKind {
-  if (file !== null) return "edit";
-  if (READ_TOOLS.has(name)) return "read";
-  return COMMAND_TOOLS.has(name) ? "command" : "tool";
-}
+/** "cd shop && CI=1 pnpm test --watch" starts the program "pnpm test". */
+const programOf = (command: string): string =>
+  command
+    .slice(0, 500)
+    .replace(
+      /^(?:\s*(?:cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)|\w+=\S*\s))+/,
+      "",
+    )
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .join(" ");
 
 /** Collects the steps of one session, whose rows can come from several files. */
 class Timeline {
@@ -116,11 +127,17 @@ class Timeline {
     const step: StepDraft = {
       at: row.at,
       kind,
-      tool: "",
       title: oneLine(`${prefix}${title}`, MAX_TITLE),
-      detail: "",
-      filesChanged: [],
+      tool: null,
+      text: "",
+      output: null,
+      file: null,
+      diff: null,
+      failed: false,
       tokens: null,
+      target: "",
+      worked: false,
+      cause: null,
       ...more,
     };
     this.steps.push(step);
@@ -129,25 +146,34 @@ class Timeline {
 
   #addUserRow(row: LogRow): void {
     const results = blocksOf(row, "tool_result");
-    for (const result of results) this.#addResult(row, result);
+    for (const result of results)
+      this.#addResult(row, result, results.length === 1);
     const text = typedTexts(row)?.join("\n");
     if (text && results.length === 0)
-      this.#push(row, "prompt", text, { detail: shorten(text, MAX_DETAIL) });
+      this.#push(row, "prompt", text, { text: shorten(text, MAX_TEXT) });
   }
 
-  #addResult(row: LogRow, result: Json): void {
-    const output = textOf(result["content"]);
+  #addResult(row: LogRow, result: Json, isOnly: boolean): void {
+    const output = excerpt(textOf(result["content"]));
     const step = this.#openTools.get(asString(result["tool_use_id"]) ?? "");
     const failed = result["is_error"] === true;
-    if (failed && step) step.filesChanged = [];
+    if (step) {
+      step.failed = failed;
+      step.worked = !failed;
+    }
     if (failed && !wasDenied(row)) {
-      this.#push(row, "error", `${step?.tool ?? "Tool"} failed`, {
-        detail: shorten(output, MAX_DETAIL),
-      });
+      const reason = output.head.split("\n").find((line) => line.trim()) ?? "";
+      this.#push(
+        row,
+        "error",
+        `${step?.tool ?? "Tool"} failed${reason && `: ${reason}`}`,
+        { output, cause: step ?? null },
+      );
     } else if (step) {
-      step.detail = [step.detail, outputDetail(output)]
-        .filter(Boolean)
-        .join("\n\n");
+      step.output = output;
+      // The details are logged per row, so they fit only a row with one result.
+      if (step.kind === "edit" && !failed && isOnly)
+        step.diff = loggedDiff(row.json["toolUseResult"]) ?? step.diff;
     }
   }
 
@@ -157,14 +183,14 @@ class Timeline {
     if (row.json["isApiErrorMessage"] === true) {
       const limited = row.json["error"] === "rate_limit";
       this.#push(row, "error", limited ? "Plan limit reached" : "API error", {
-        detail: shorten(text, MAX_DETAIL),
+        output: excerpt(text),
       });
       return;
     }
     if (message["model"] === "<synthetic>") return;
     if (text) {
       this.#push(row, "reply", text, {
-        detail: shorten(text, MAX_DETAIL),
+        text: shorten(text, MAX_TEXT),
         tokens: this.#newTokens(row),
       });
     }
@@ -174,15 +200,25 @@ class Timeline {
   #addTool(row: LogRow, tool: Json): void {
     const name = asString(tool["name"]) ?? "Tool";
     const input = asRecord(tool["input"]);
-    const file = changedFile(tool);
-    const target = firstString(input, TARGETS) ?? "";
-    const detail = firstString(input, CONTENTS) ?? JSON.stringify(input);
-    const step = this.#push(row, kindOf(name, file), `${name} ${target}`, {
-      tool: name,
-      detail: shorten(detail, MAX_TOOL_INPUT),
-      filesChanged: file ? [shorten(file, MAX_PATH)] : [],
-      tokens: this.#newTokens(row),
-    });
+    const editedFile = changedFile(tool);
+    const kind = kindOf(name, editedFile);
+    const file =
+      editedFile ?? (READ_TOOLS.has(name) ? firstString(input, TARGETS) : null);
+    const command = kind === "run" ? asString(input["command"]) : null;
+    const about = firstString(input, TARGETS) ?? "";
+    const step = this.#push(
+      row,
+      kind,
+      file ?? (command === null ? `${name} ${about}` : about),
+      {
+        tool: name,
+        text: file ? "" : shorten(command ?? JSON.stringify(input), MAX_INPUT),
+        file: file ? shorten(file, MAX_PATH) : null,
+        diff: editedFile === null ? null : plannedDiff(input),
+        tokens: this.#newTokens(row),
+        target: `${kind} ${file ?? (command === null ? `${name} ${about}` : programOf(command))}`,
+      },
+    );
     const id = asString(tool["id"]);
     if (id) this.#openTools.set(id, step);
   }
@@ -193,6 +229,25 @@ class Timeline {
     this.#countedReplies.add(id);
     return replyTokens(row);
   }
+}
+
+function toSteps(drafts: readonly StepDraft[]): ReplayStep[] {
+  const numbers = new Map(drafts.map((draft, index) => [draft, index + 1]));
+  const nextWorked = new Map<string, number>();
+  return drafts
+    .map((draft, index) => ({ draft, number: index + 1 }))
+    .reverse()
+    .map(({ draft, number }) => {
+      const { at, target, worked, cause, ...content } = draft;
+      if (worked) nextWorked.set(target, number);
+      return {
+        ...content,
+        at: iso(at),
+        call: cause ? (numbers.get(cause) ?? null) : null,
+        fix: cause ? (nextWorked.get(cause.target) ?? null) : null,
+      };
+    })
+    .reverse();
 }
 
 /** Reads a session's logs into ordered steps. All text is redacted and shortened. */
@@ -206,16 +261,7 @@ export async function replaySteps(
       if (row && row !== "other") timeline.add(row);
     }
   }
-  return timeline.steps
-    .sort((a, b) => a.at - b.at)
-    .map(({ at, kind, title, detail, filesChanged, tokens }) => ({
-      at: iso(at),
-      kind,
-      title,
-      detail,
-      filesChanged,
-      tokens,
-    }));
+  return toSteps(timeline.steps.sort((a, b) => a.at - b.at));
 }
 
 /** Finds a prompt by its row id and gives it as one short, redacted line. */

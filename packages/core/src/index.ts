@@ -10,7 +10,7 @@ export {
   type ReportQuery,
 } from "./reportQuery.js";
 export { buildSessions, type Session } from "./sessions.js";
-export { sessionsData, type SessionData } from "./sessionsData.js";
+export { sessionData, sessionsData, type SessionData } from "./sessionsData.js";
 export {
   projectsData,
   summaryData,
@@ -20,4 +20,6 @@ export {
 export { contextTokens } from "./tokens.js";
 export type { WeeklyPace } from "./weekly.js";
 export { windowsData } from "./windowsData.js";
+export type { Diff, DiffHunk } from "./diff.js";
+export type { Excerpt } from "./excerpt.js";
 export { findPrompt, replaySteps, type ReplayStep } from "./replay.js";

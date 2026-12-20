@@ -5,6 +5,7 @@ import {
   redactDeep,
   replaySteps,
   reportQuery,
+  sessionData,
   sessionsData,
   summaryData,
   windowsData,
@@ -39,10 +40,7 @@ export interface SessionList {
   readonly sessions: readonly SessionRow[];
 }
 
-export interface SessionReplay {
-  readonly id: string;
-  readonly project: string;
-  readonly title: string | null;
+export interface SessionReplay extends SessionRow {
   readonly steps: readonly ReplayStep[];
 }
 
@@ -58,18 +56,26 @@ interface Report {
 const MAX_DAYS = 3650;
 const SESSION_PATH = /^\/api\/sessions\/([^/]+)$/;
 
+async function rowOf(
+  { prompts, now }: ApiSource,
+  session: SessionData,
+): Promise<SessionRow> {
+  const title = await prompts.first(session.id);
+  return {
+    ...session,
+    title,
+    running: isRunning(Date.parse(session.endedAt), now),
+  };
+}
+
 async function listSessions(
   query: ReportQuery,
-  { prompts, now }: ApiSource,
+  source: ApiSource,
   search: string,
 ): Promise<SessionList> {
   const data = sessionsData(query);
   const rows: SessionRow[] = [];
-  for (const session of data.sessions) {
-    const title = await prompts.first(session.id);
-    const running = isRunning(Date.parse(session.endedAt), now);
-    rows.push({ ...session, title, running });
-  }
+  for (const session of data.sessions) rows.push(await rowOf(source, session));
   // Searches redacted data only, so a search cannot confirm a hidden secret.
   const safe = redactDeep(rows) as SessionRow[];
   const wanted = search.trim().toLowerCase();
@@ -101,16 +107,16 @@ function readDays(text: string | null, fallback: number): number | "today" {
 }
 
 async function readSession(
-  { store, prompts }: ApiSource,
+  source: ApiSource,
   id: string,
 ): Promise<SessionReplay | null> {
+  const { store } = source;
   const session = store.sessions.find((known) => known.id === id);
   if (!session) return null;
-  const { project } = session;
   const steps = await replaySteps(
     store.logsOf(id).map(({ path, offset }) => readBytes(path, 0, offset)),
   );
-  return { id, project, title: await prompts.first(id), steps };
+  return { ...(await rowOf(source, sessionData(session))), steps };
 }
 
 /** Answers an API path, or returns null if there is nothing at that path. */

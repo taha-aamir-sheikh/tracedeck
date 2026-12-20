@@ -41,24 +41,112 @@ test("turns a session into ordered steps", async () => {
   ]);
   const subagent = toLog([reply("s1", 8, "Looks good", { isSidechain: true })]);
   const steps = await replaySteps([[main], [subagent]]);
-  expect(
-    steps.map(({ kind, title, filesChanged }) => [kind, title, filesChanged]),
-  ).toEqual([
-    ["prompt", "Fix the cart", []],
-    ["read", "Read /work/shop/cart.ts", []],
-    ["edit", "Edit /work/shop/cart.ts", ["/work/shop/cart.ts"]],
-    ["command", "Bash pnpm test", []],
-    ["error", "Bash failed", []],
-    ["tool", "Task Check it", []],
-    ["reply", "Subagent: Looks good", []],
-    ["reply", "All done", []],
-    ["error", "Plan limit reached", []],
+  expect(steps.map(({ kind, title, file }) => [kind, title, file])).toEqual([
+    ["prompt", "Fix the cart", null],
+    ["read", "/work/shop/cart.ts", "/work/shop/cart.ts"],
+    ["edit", "/work/shop/cart.ts", "/work/shop/cart.ts"],
+    ["run", "pnpm test", null],
+    ["error", "Bash failed: example", null],
+    ["tool", "Task Check it", null],
+    ["reply", "Subagent: Looks good", null],
+    ["reply", "All done", null],
+    ["error", "Plan limit reached", null],
   ]);
   expect(steps[2]).toMatchObject({
     at: "2026-01-05T00:03:00.000Z",
-    detail: "2\n\nexample",
+    diff: {
+      added: 1,
+      removed: 1,
+      hunks: [{ oldStart: null, newStart: null, lines: ["-1", "+2"] }],
+    },
+    output: { head: "example", hiddenLines: 0, tail: "" },
+    failed: false,
     tokens: { output: 20 },
   });
+  expect(steps[3]).toMatchObject({ text: "pnpm test", failed: true });
+});
+
+test("an error knows the call that failed and where it worked again", async () => {
+  const run = (
+    id: string,
+    minute: number,
+    command: string,
+    failed: boolean,
+  ) => [
+    toolRow(id, at(minute), id, "Bash", { command }),
+    resultRow(`${id}-r`, at(minute), id, failed),
+  ];
+  const steps = await replaySteps([
+    [
+      toLog([
+        ...run("a", 0, "cd /work/shop && CI=1 pnpm test cart", true),
+        ...run("b", 1, "git status", false),
+        ...run("c", 2, "pnpm lint", true),
+        ...run("d", 3, "pnpm test", false),
+        ...run("e", 4, "pnpm test", false),
+      ]),
+    ],
+  ]);
+  expect(
+    steps.flatMap(({ kind, call, fix }, index) =>
+      kind === "error" ? [[index + 1, call, fix]] : [],
+    ),
+  ).toEqual([
+    [2, 1, 6],
+    [5, 4, null],
+  ]);
+});
+
+test("uses the logged diff of an edit that worked", async () => {
+  const patch = {
+    oldStart: 12,
+    newStart: 14,
+    lines: [" a", "-b", "+c", "+d", "\\ No newline at end of file", 7],
+  };
+  const steps = await replaySteps([
+    [
+      toLog([
+        toolRow("t", at(0), "t", "Edit", {
+          file_path: "a.ts",
+          old_string: "b",
+          new_string: "c",
+        }),
+        resultRow("r", at(0), "t", false, {
+          toolUseResult: { structuredPatch: [patch, null, {}] },
+        }),
+      ]),
+    ],
+  ]);
+  expect(steps[0]?.diff).toEqual({
+    added: 2,
+    removed: 1,
+    hunks: [
+      { oldStart: 12, newStart: 14, lines: [" a", "-b", "+c", "+d"] },
+      { oldStart: 0, newStart: 0, lines: [] },
+    ],
+    hiddenLines: 0,
+  });
+});
+
+test("keeps the first and last lines of a long output", async () => {
+  const lines = Array.from({ length: 5000 }, (_line, index) => `line ${index}`);
+  const result = resultRow("r", at(0), "t", false);
+  const output = {
+    type: "tool_result",
+    tool_use_id: "t",
+    content: lines.join("\n"),
+  };
+  const [step] = await replaySteps([
+    [
+      toLog([
+        toolRow("t", at(0), "t", "Bash", { command: "seq 5000" }),
+        { ...result, message: { content: [output] } },
+      ]),
+    ],
+  ]);
+  expect(step?.output?.head).toMatch(/^line 0\nline 1\n/);
+  expect(step?.output?.tail).toMatch(/line 4998\nline 4999$/);
+  expect(step?.output?.hiddenLines).toBe(5000 - 24);
 });
 
 test("counts each reply's tokens once and each repeated row once", async () => {
@@ -83,16 +171,16 @@ test("a failed or denied edit changed no file, and a denied one is no error", as
     ],
   ]);
   expect(steps.map(({ kind }) => kind)).toEqual(["edit", "edit", "error"]);
-  expect(steps.flatMap(({ filesChanged }) => filesChanged)).toEqual([]);
+  expect(steps.map(({ failed }) => failed)).toEqual([true, true, false]);
 });
 
 test("redacts before cutting, so half a secret never shows", async () => {
   const key = `sk-ant-api03-${randomText(90)}`;
-  for (const before of [1960, 1985, 1995]) {
+  for (const before of [19_960, 19_986, 19_994]) {
     const text = `${"x ".repeat(before / 2)}${key} ${"y ".repeat(500)}`;
     const [step] = await replaySteps([[toLog([promptRow("p", at(0), text)])]]);
-    expect(step?.detail).toHaveLength(2000);
-    expect(step?.detail).not.toContain("sk-ant");
+    expect(step?.text).toHaveLength(20_000);
+    expect(step?.text).not.toContain("sk-ant");
   }
 });
 
