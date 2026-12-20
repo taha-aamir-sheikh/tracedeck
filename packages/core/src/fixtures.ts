@@ -139,3 +139,77 @@ export const callAt = (
   plugin: null,
   ...more,
 });
+
+/** Made-up random-looking text. Whole fake keys in source would trip secret scanners. */
+export const randomText = (length: number): string =>
+  "a7Kq9ZxR2mVb4TnW8sYp3LdF6hGcJ5tE".repeat(80).slice(0, length);
+
+/** One fake secret per type: the text it appears in, and the part that must disappear. */
+export const SECRETS: readonly {
+  readonly name: string;
+  readonly type: string;
+  readonly text: string;
+  readonly secret: string;
+}[] = [
+  ["AWS key id", "aws-key", "AKIA" + randomText(16).toUpperCase()],
+  ["GitHub token", "github-token", `ghp_${randomText(36)}`],
+  ["GitHub fine-grained token", "github-token", `github_pat_${randomText(82)}`],
+  ["Anthropic key", "anthropic-key", `sk-ant-api03-${randomText(93)}`],
+  ["OpenAI project key", "openai-key", `sk-proj-${randomText(80)}`],
+  ["OpenAI key", "openai-key", `sk-${randomText(48)}`],
+  ["Stripe key", "stripe-key", `sk_live_${randomText(24)}`],
+  ["Stripe webhook secret", "stripe-key", `whsec_${randomText(32)}`],
+  ["Slack token", "slack-token", `xoxb-123456789012-${randomText(24)}`],
+  ["npm token", "npm-token", `npm_${randomText(36)}`],
+  ["Google API key", "google-key", `AIza${randomText(35)}`],
+  ["JWT", "jwt", `eyJ${randomText(30)}.eyJ${randomText(60)}.${randomText(43)}`],
+  [
+    "private key block",
+    "private-key",
+    `-----BEGIN RSA PRIVATE KEY-----\n${randomText(64)}\n${randomText(40)}\n-----END RSA PRIVATE KEY-----`,
+  ],
+  [
+    "Authorization header",
+    "auth-header",
+    randomText(40),
+    (secret: string) => `curl -H "Authorization: Bearer ${secret}" localhost`,
+  ],
+  [
+    "bearer token",
+    "auth-header",
+    randomText(40),
+    (secret: string) => `sent bearer ${secret} again`,
+  ],
+  [
+    "connection URL password",
+    "url-password",
+    "hunter2",
+    (secret: string) => `postgres://admin:${secret}@db.internal:5432/shop`,
+  ],
+  [
+    "connection string password",
+    "connection-password",
+    "hunter2",
+    (secret: string) => `Server=db;User Id=admin;Password=${secret};Pool=5`,
+  ],
+  [
+    "env value",
+    "secret",
+    randomText(24),
+    (secret: string) => `DB_PASSWORD=${secret}`,
+  ],
+  [
+    "JSON token",
+    "secret",
+    randomText(32),
+    (secret: string) => `{"token": "${secret}", "page": 2}`,
+  ],
+].map((row) => {
+  const [name, type, secret, around] = row as [
+    string,
+    string,
+    string,
+    ((secret: string) => string)?,
+  ];
+  return { name, type, secret, text: around?.(secret) ?? `use ${secret} now` };
+});
