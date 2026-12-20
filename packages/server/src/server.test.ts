@@ -360,7 +360,7 @@ describe("what it sends", () => {
     }
     expect(steps[1]?.detail).toContain("Output: 300,001 lines");
     expect(body.length).toBeLessThan(10_000);
-  });
+  }, 20_000); // It reads 24 MB of text, which is slow on CI.
 
   test("bad and unknown API requests get 400 and 404", async () => {
     const { get } = await start();
