@@ -13,6 +13,7 @@ export interface RunningSession {
   readonly tokens: Session["tokens"];
   /** Output tokens in each of the last 15 periods of 2 minutes. */
   readonly activity: readonly number[];
+  readonly startedAt: string;
   readonly durationMs: number;
   readonly lastActiveAt: string;
 }
@@ -64,6 +65,7 @@ export async function readRunning(
       contextFill: size === undefined ? null : used / size,
       tokens: session.tokens,
       activity: activityOf(session, now),
+      startedAt: new Date(session.startedAt).toISOString(),
       durationMs: session.activeMs,
       lastActiveAt: new Date(session.endedAt).toISOString(),
     });

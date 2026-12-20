@@ -422,6 +422,7 @@ describe("live updates", () => {
           cacheRead: 4000,
         },
         activity: [...Array<number>(14).fill(0), 20],
+        startedAt: new Date(at - 2000).toISOString(),
         durationMs: 2000,
         lastActiveAt: new Date(at).toISOString(),
       },

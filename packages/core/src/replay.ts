@@ -90,6 +90,14 @@ function kindOf(name: string, editedFile: string | null): StepKind {
   return COMMAND_TOOLS.has(name) ? "run" : "tool";
 }
 
+/** Readable lines instead of JSON, where every newline and quote would be escaped. */
+const inputText = (input: Json): string =>
+  Object.entries(input)
+    .map(
+      ([name, value]) => `${name}: ${asString(value) ?? JSON.stringify(value)}`,
+    )
+    .join("\n");
+
 /** "cd shop && CI=1 pnpm test --watch" starts the program "pnpm test". */
 const programOf = (command: string): string =>
   command
@@ -102,6 +110,12 @@ const programOf = (command: string): string =>
     .split(/\s+/)
     .slice(0, 2)
     .join(" ");
+
+/** The first line that says something, because "Exit code 1" alone does not. */
+function reasonOf(message: string): string {
+  const lines = message.split("\n").filter((line) => line.trim() !== "");
+  return lines.find((line) => !/^Exit code \d+$/.test(line)) ?? lines[0] ?? "";
+}
 
 /** Collects the steps of one session, whose rows can come from several files. */
 class Timeline {
@@ -162,7 +176,7 @@ class Timeline {
       step.worked = !failed;
     }
     if (failed && !wasDenied(row)) {
-      const reason = output.head.split("\n").find((line) => line.trim()) ?? "";
+      const reason = reasonOf(output.head);
       this.#push(
         row,
         "error",
@@ -212,7 +226,7 @@ class Timeline {
       file ?? (command === null ? `${name} ${about}` : about),
       {
         tool: name,
-        text: file ? "" : shorten(command ?? JSON.stringify(input), MAX_INPUT),
+        text: file ? "" : shorten(command ?? inputText(input), MAX_INPUT),
         file: file ? shorten(file, MAX_PATH) : null,
         diff: editedFile === null ? null : plannedDiff(input),
         tokens: this.#newTokens(row),
