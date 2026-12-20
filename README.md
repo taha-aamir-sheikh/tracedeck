@@ -4,6 +4,8 @@ A local-first, read-only dashboard for your Claude Code sessions: usage, 5-hour 
 
 **Status: in development.** There is no release yet.
 
+![The Overview page with made-up data](docs/screenshots/overview-1440.png)
+
 ## Privacy promise
 
 TraceDeck runs 100% locally, only reads your Claude Code data, and sends nothing anywhere.
@@ -22,7 +24,9 @@ pnpm build
 node packages/cli/dist/main.js
 ```
 
-This opens a live page in your browser. Press Ctrl+C to stop it. Use `--port <n>` to choose the port (default 4317) and `--no-open` to get a private link file instead of a browser window.
+This opens the dashboard in your browser: the current 5-hour window, the value of your usage, running sessions and a searchable list of all sessions. Session replay is not built yet. Press `?` on the page for its keyboard shortcuts, and Ctrl+C in the terminal to stop it. Use `--port <n>` to choose the port (default 4317) and `--no-open` to get a private link file instead of a browser window.
+
+"Hide names" replaces project names, folders and file paths on the page, so you can share a screenshot. Other words from your prompts stay visible, so check the picture first.
 
 Reports in the terminal:
 
@@ -36,6 +40,16 @@ Add `--days <n>`, `--project <name>` or `--json` to any of these commands. Set y
 
 Reports cover this computer's Claude Code usage only. Dollar values are what the same tokens would cost on the API, not what you pay for a subscription.
 
+## Tests
+
+`pnpm verify` runs every check. The browser tests need Chromium, which you install once:
+
+```sh
+pnpm --filter @tracedeck/web exec playwright install --only-shell chromium
+```
+
+`pnpm screenshots` takes the pictures in `docs/screenshots` again, from made-up data.
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The Geist fonts have their own license, the [SIL Open Font License](packages/web/public/fonts/OFL.txt).
