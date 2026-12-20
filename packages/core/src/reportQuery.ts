@@ -1,11 +1,11 @@
+import { startOfDay } from "./clock.js";
 import { limitEvents, type LimitEvent } from "./limits.js";
 import { sessionsSince, type Session } from "./sessions.js";
 import { fiveHourWindows, type UsageWindow } from "./windows.js";
 
 export interface ReportFilter {
-  readonly days: number;
-  /** Keeps projects whose name contains this text. */
-  readonly project: string | null;
+  readonly days: number | "today";
+  readonly matchesProject: (project: string) => boolean;
   readonly plan: string;
   readonly now: number;
   readonly timeZone: string;
@@ -32,13 +32,10 @@ export const iso = (at: number): string => new Date(at).toISOString();
 
 export function reportQuery(
   everything: readonly Session[],
-  { days, project, plan, now, timeZone }: ReportFilter,
+  { days, matchesProject, plan, now, timeZone }: ReportFilter,
 ): ReportQuery {
-  const wanted = project?.toLowerCase() ?? "";
-  const selected = everything.filter((session) =>
-    session.project.toLowerCase().includes(wanted),
-  );
-  const since = now - days * DAY;
+  const selected = everything.filter(({ project }) => matchesProject(project));
+  const since = days === "today" ? startOfDay(now, timeZone) : now - days * DAY;
   const recent = sessionsSince(selected, since);
   return { plan, everything, selected, recent, since, now, timeZone };
 }

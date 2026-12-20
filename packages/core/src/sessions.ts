@@ -2,6 +2,7 @@ import { mergeSpans, spanTotal, type Span } from "./spans.js";
 import type {
   Call,
   FileSummary,
+  HiddenSecrets,
   LimitHit,
   Prompt,
   SessionError,
@@ -18,6 +19,7 @@ interface SessionParts {
   readonly prompts: readonly Prompt[];
   readonly errors: readonly SessionError[];
   readonly limits: readonly LimitHit[];
+  readonly secrets: readonly HiddenSecrets[];
   readonly filesTouched: readonly string[];
 }
 
@@ -159,6 +161,7 @@ export function buildSessions(
       prompts: unseen((file) => file.prompts),
       errors: unseen((file) => file.errors),
       limits: group.flatMap((file) => file.limits).sort(byTime),
+      secrets: unseen((file) => file.secrets),
       filesTouched: [...new Set(group.flatMap((file) => file.filesTouched))],
     });
     return session ?? [];
@@ -183,6 +186,7 @@ export function sessionsSince(
       prompts: recent(session.prompts),
       errors: recent(session.errors),
       limits: recent(session.limits),
+      secrets: recent(session.secrets),
     });
     return trimmed ?? [];
   });

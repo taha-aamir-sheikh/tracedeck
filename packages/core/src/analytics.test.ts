@@ -189,6 +189,19 @@ describe("weeklyPace", () => {
     expect(result.pace).toBeCloseTo(3);
   });
 
+  test("splits this week into days and knows a usual day", () => {
+    const calls = [
+      dollars(MONDAY + HOUR, 70),
+      dollars(MONDAY + 7 * DAY + HOUR, 5),
+      dollars(MONDAY + 9 * DAY + HOUR, 15),
+    ];
+    const result = weeklyPace(calls, MONDAY + 9 * DAY + 2 * HOUR, "UTC");
+    expect(result.today).toBe(2);
+    expect(result.daysUsd.map(Math.round)).toEqual([5, 0, 15, 0, 0, 0, 0]);
+    expect(result.averageDayUsd).toBeCloseTo(10);
+    expect(weeklyPace([], MONDAY, "UTC").averageDayUsd).toBeNull();
+  });
+
   test("has no pace without a full earlier week", () => {
     const calls = [
       dollars(MONDAY + 3 * DAY, 10),

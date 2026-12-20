@@ -100,6 +100,35 @@ export function typedTexts(row: LogRow): string[] | null {
   return typed ? texts.filter((text) => !text.startsWith("<ide_")) : null;
 }
 
+/** Longer tool outputs are summarized instead of shown. */
+export const LARGE_OUTPUT = 1000;
+
+export function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  return asRecords(content)
+    .flatMap((block) => asString(block["text"]) ?? [])
+    .join("\n");
+}
+
+/** All text of a row that a replay can show, so leaving out large tool outputs. */
+export function shownText(row: LogRow): string {
+  const outputs = blocksOf(row, "tool_result").flatMap((result) => {
+    const output = textOf(result["content"]);
+    return output.length > LARGE_OUTPUT && result["is_error"] !== true
+      ? []
+      : output;
+  });
+  const typed = row.type === "user" ? (typedTexts(row) ?? []) : [];
+  const replied =
+    row.type === "assistant"
+      ? blocksOf(row, "text").flatMap((block) => asString(block["text"]) ?? [])
+      : [];
+  const inputs = blocksOf(row, "tool_use").map((tool) =>
+    JSON.stringify(tool["input"] ?? ""),
+  );
+  return [...typed, ...replied, ...inputs, ...outputs].join("\n");
+}
+
 /** The usage logged with a reply. Every row of one reply repeats it. */
 export function replyTokens({ json }: LogRow): Tokens {
   const usage = asRecord(asRecord(json["message"])["usage"]);

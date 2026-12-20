@@ -20,6 +20,8 @@ interface Pricing {
   readonly source: string;
   readonly checkedOn: string;
   readonly models: Readonly<Record<string, ModelInfo>>;
+  /** USD per month, billed monthly. */
+  readonly plans: Readonly<Record<string, number>>;
 }
 
 // `require` because importing JSON prints an experimental warning on Node 20.

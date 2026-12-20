@@ -37,5 +37,18 @@ export function localClock(timeZone: string): (at: number) => LocalTime {
   };
 }
 
+/** Midnight that began this day. Steps back once more on days when the clock changed. */
+export function startOfDay(at: number, timeZone: string): number {
+  const clock = localClock(timeZone);
+  const minute = Math.floor(at / 60_000) * 60_000;
+  const { hour, minute: past } = clock(minute);
+  const guess = minute - (hour * 60 + past) * 60_000;
+  const found = clock(guess);
+  if (found.hour === 0) return guess - found.minute * 60_000;
+  return found.hour < 12
+    ? guess - (found.hour * 60 + found.minute) * 60_000
+    : guess + ((24 - found.hour) * 60 - found.minute) * 60_000;
+}
+
 export const nextWeek = (week: string): string =>
   new Date(Date.parse(week) + 7 * DAY).toISOString().slice(0, 10);

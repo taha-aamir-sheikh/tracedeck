@@ -87,9 +87,12 @@ export async function run(
   }
 
   const { plan } = store;
-  const { days, project } = options;
+  const { days } = options;
+  const wanted = options.project?.toLowerCase() ?? "";
+  const matchesProject = (project: string): boolean =>
+    project.toLowerCase().includes(wanted);
   const { timeZone } = env;
-  const filter = { days, project, plan, now: env.now(), timeZone };
+  const filter = { days, matchesProject, plan, now: env.now(), timeZone };
   const report = REPORTS[options.command]({
     ...reportQuery(store.sessions, filter),
     options,
