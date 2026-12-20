@@ -1,0 +1,46 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import type { IncomingMessage } from "node:http";
+
+export const SECURITY_HEADERS = {
+  "Content-Security-Policy":
+    "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Cache-Control": "no-store",
+} as const;
+
+export const newToken = (): string => randomBytes(32).toString("hex");
+
+export function sameToken(given: string | null, token: string): boolean {
+  const a = Buffer.from(given ?? "");
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Browsers send a site's cookies to all of its ports, so each port needs its own name. */
+export const cookieName = (port: number): string => `tracedeck_${port}`;
+
+export function hasValidCookie(
+  request: IncomingMessage,
+  port: number,
+  token: string,
+): boolean {
+  const start = `${cookieName(port)}=`;
+  return (request.headers.cookie ?? "")
+    .split(/;\s*/)
+    .some(
+      (cookie) =>
+        cookie.startsWith(start) &&
+        sameToken(cookie.slice(start.length), token),
+    );
+}
+
+/** Stops other websites, including ones that point their own name at 127.0.0.1. */
+export function isFromThisServer(
+  { headers }: IncomingMessage,
+  port: number,
+): boolean {
+  const { host, origin } = headers;
+  const known = host === `127.0.0.1:${port}` || host === `localhost:${port}`;
+  return known && (origin === undefined || origin === `http://${host}`);
+}

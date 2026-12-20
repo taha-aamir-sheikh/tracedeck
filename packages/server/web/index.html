@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TraceDeck</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>TraceDeck</h1>
+      <p role="status">
+        <span id="connection">Connecting</span>, last update
+        <time id="updated">never</time>
+      </p>
+      <h2>Running sessions</h2>
+      <ul id="running"></ul>
+      <h2>Last 30 days</h2>
+      <dl id="summary"></dl>
+      <p id="coverage"></p>
+    </main>
+  </body>
+</html>

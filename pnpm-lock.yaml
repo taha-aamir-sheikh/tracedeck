@@ -32,8 +32,17 @@ importers:
       '@tracedeck/core':
         specifier: workspace:*
         version: link:../core
+      '@tracedeck/server':
+        specifier: workspace:*
+        version: link:../server
 
   packages/core: {}
+
+  packages/server:
+    dependencies:
+      '@tracedeck/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 
