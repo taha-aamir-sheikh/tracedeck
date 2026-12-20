@@ -6,7 +6,7 @@ import { LiveProvider, useLive } from "./live.js";
 import { NamesProvider } from "./names.js";
 import { Overview } from "./overview/Overview.js";
 import { Link, usePath } from "./router.js";
-import { SessionPage } from "./sessions/SessionPage.js";
+import { ReplayPage } from "./replay/ReplayPage.js";
 import { SessionsPage } from "./sessions/SessionsPage.js";
 import { ShieldPage } from "./ShieldPage.js";
 import { Footer } from "./shell/Footer.js";
@@ -49,7 +49,7 @@ function Page({ path, filter, search, clearSearch, summary }: PageProps) {
       There is no page here. <Link to="/">Go to the overview</Link>
     </Empty>
   ) : (
-    <SessionPage id={decodeURIComponent(id)} />
+    <ReplayPage id={decodeURIComponent(id)} />
   );
 }
 

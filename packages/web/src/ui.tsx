@@ -1,6 +1,22 @@
 import type { ReactNode } from "react";
-import { useId } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import type { Loadable } from "./api.js";
+import { Link } from "./router.js";
+
+/** Must match the smallest screens in the styles. */
+const NARROW = "(width <= 640px)";
+
+function onScreenChange(listener: () => void): () => void {
+  const screen = matchMedia(NARROW);
+  screen.addEventListener("change", listener);
+  return () => {
+    screen.removeEventListener("change", listener);
+  };
+}
+
+/** Whether this is a phone, where tables become stacked rows. */
+export const useNarrow = (): boolean =>
+  useSyncExternalStore(onScreenChange, () => matchMedia(NARROW).matches);
 
 interface SectionProps {
   readonly title: string;
@@ -101,5 +117,57 @@ export function TablePanel({
     >
       <table>{children}</table>
     </div>
+  );
+}
+
+interface StackRowProps {
+  /** The whole row opens this page. */
+  readonly to?: string;
+  readonly title: ReactNode;
+  /** Short facts below the title. */
+  readonly facts: readonly string[];
+  readonly value: ReactNode;
+  readonly status: ReactNode;
+}
+
+/** A table row for small screens. */
+export const StackRow = (props: StackRowProps) => (
+  <li className="stack-row">
+    <p className="stack-title">
+      {props.to === undefined ? (
+        props.title
+      ) : (
+        <Link to={props.to}>{props.title}</Link>
+      )}
+    </p>
+    <div className="stack-side">{props.value}</div>
+    <p className="note">{props.facts.join(" · ")}</p>
+    <div className="stack-side">{props.status}</div>
+  </li>
+);
+
+interface CopyButtonProps {
+  readonly label: string;
+  readonly text: () => string;
+  /** Shown when the browser does not allow copying. */
+  readonly onFailure: string;
+}
+
+export function CopyButton({ label, text, onFailure }: CopyButtonProps) {
+  const [result, setResult] = useState<string | null>(null);
+  const copy = (): void => {
+    navigator.clipboard.writeText(text()).then(
+      () => {
+        setResult("Copied");
+      },
+      () => {
+        setResult(onFailure);
+      },
+    );
+  };
+  return (
+    <button type="button" onClick={copy} aria-live="polite">
+      {result ?? label}
+    </button>
   );
 }

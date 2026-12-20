@@ -1,5 +1,9 @@
-import type { SummaryData } from "@tracedeck/core";
-import type { RunningSession, SessionRow } from "@tracedeck/server";
+import type { ReplayStep, SummaryData } from "@tracedeck/core";
+import type {
+  RunningSession,
+  SessionReplay,
+  SessionRow,
+} from "@tracedeck/server";
 import type { Loadable } from "../api.js";
 
 type Window = NonNullable<SummaryData["fiveHourWindow"]>;
@@ -114,6 +118,28 @@ export const session = (more: Partial<SessionRow> = {}): SessionRow => ({
   ...more,
 });
 
+export const step = (more: Partial<ReplayStep> = {}): ReplayStep => ({
+  at: "2026-01-13T09:05:00.000Z",
+  kind: "prompt",
+  title: "",
+  tool: null,
+  text: "",
+  output: null,
+  file: null,
+  diff: null,
+  failed: false,
+  call: null,
+  fix: null,
+  tokens: null,
+  ...more,
+});
+
+export const replay = (more: Partial<SessionReplay> = {}): SessionReplay => ({
+  ...session(),
+  steps: [step({ title: "Fix the cart", text: "Fix the cart" })],
+  ...more,
+});
+
 export const running = (
   more: Partial<RunningSession> = {},
 ): RunningSession => ({
@@ -124,6 +150,7 @@ export const running = (
   contextFill: 0.42,
   tokens: TOKENS,
   activity: [0, 3, 5],
+  startedAt: "2026-01-14T12:32:00.000Z",
   durationMs: 5_700_000,
   lastActiveAt: "2026-01-14T14:07:00.000Z",
   ...more,

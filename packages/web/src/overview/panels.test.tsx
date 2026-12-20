@@ -13,7 +13,7 @@ import {
   session,
   summary,
 } from "../testing/data.js";
-import { show } from "../testing/render.js";
+import { setNarrow, show } from "../testing/render.js";
 import { headline } from "./headline.js";
 import { ProjectsPanel } from "./ProjectsPanel.js";
 import { RunningPanel } from "./RunningPanel.js";
@@ -129,6 +129,19 @@ describe("RunningPanel", () => {
     expect(link?.getAttribute("href")).toBe("/sessions/session-9");
   });
 
+  test("stacks each session on a phone", () => {
+    setNarrow(true);
+    show(<RunningPanel project={null} />, { running: [running()] });
+    expect(screen.queryByRole("table")).toBeNull();
+    const item = screen.getByRole("listitem");
+    expect(item.textContent).toMatch(
+      /^Rename the basket in src\/basket.ts42%storefront · \d+:32 [ap]m · 1h 35m Running$/,
+    );
+    expect(within(item).getByRole("link").getAttribute("href")).toBe(
+      "/sessions/session-9",
+    );
+  });
+
   test("shows only the chosen project", () => {
     show(<RunningPanel project="docs-site" />, { running: [running()] });
     expect(mainText()).toContain("No session was active");
@@ -180,7 +193,15 @@ describe("WorthPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy /compact" }));
     await screen.findByRole("button", { name: "Copied" });
     expect(writeText).toHaveBeenCalledWith("/compact");
-    vi.unstubAllGlobals();
+  });
+
+  test("shortens long titles to 40 characters", () => {
+    const title = `${"Move the price formatter ".repeat(4)}end`;
+    const waste = [{ kind: "high-context", peakShare: 0.8, calls: 1 }] as const;
+    show(<WorthPanel state={list(session({ title, waste }))} />);
+    const quoted = /“(.*)”/.exec(mainText())?.[1] ?? "";
+    expect(quoted).toBe("Move the price formatter Move the price…");
+    expect(quoted.length).toBeLessThanOrEqual(40);
   });
 
   test("is empty when nothing stands out", () => {
@@ -224,6 +245,15 @@ describe("ProjectsPanel", () => {
         .getAllByRole("cell")
         .map(({ textContent }) => textContent),
     ).toEqual(["storefront", "2", "1h 30m", "250K", "75%", "≈ $75.00"]);
+  });
+
+  test("stacks each project on a phone", () => {
+    setNarrow(true);
+    show(<ProjectsPanel state={loaded(summary())} />);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getAllByRole("listitem")[0]?.textContent).toBe(
+      "storefront≈ $75.002 sessions · 1h 30m · 250K output tokens75%",
+    );
   });
 
   test("starts with 10 projects and can show all", () => {
