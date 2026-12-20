@@ -1,9 +1,19 @@
+import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { readOptions } from "./args.js";
+import { removeStaleLinks } from "./linkFile.js";
 import { openerFor } from "./openBrowser.js";
 import { run, type Environment } from "./run.js";
 
@@ -79,6 +89,54 @@ describe("tracedeck without a command", () => {
   test("saves the link too when the browser cannot be opened", async () => {
     await run([], environment({ openBrowser: () => Promise.resolve(false) }));
     expect(out).toContain("private link saved in");
+  });
+
+  test("deletes links left by a killed server, but not one still in use", async () => {
+    const folder = join(home, ".tracedeck");
+    await mkdir(folder, { recursive: true });
+    const other = createServer().listen(0, "127.0.0.1");
+    const gone = createServer().listen(0, "127.0.0.1");
+    await Promise.all([once(other, "listening"), once(gone, "listening")]);
+    const { port: usedPort } = other.address() as AddressInfo;
+    const { port: freePort } = gone.address() as AddressInfo;
+    gone.close();
+    await once(gone, "close");
+    for (const name of [
+      `link-${usedPort}.txt`,
+      `link-${freePort}.txt`,
+      "link-notes.txt",
+    ])
+      await writeFile(join(folder, name), "old");
+    let during: string[] = [];
+    await run(
+      [],
+      environment({
+        stopped: async () => {
+          during = await readdir(folder);
+        },
+      }),
+    );
+    other.close();
+    expect(during.filter((name) => name.startsWith("link-")).sort()).toEqual(
+      [`link-${usedPort}.txt`, "link-notes.txt"].sort(),
+    );
+  });
+
+  test("replaces an old link for its own port", async () => {
+    const folder = join(home, ".tracedeck");
+    let left: string[] = [];
+    await run(
+      ["--port", "45317"],
+      environment({
+        stopped: async () => {
+          const port = new URL(origin()).port;
+          await writeFile(join(folder, `link-${port}.txt`), "old");
+          await removeStaleLinks(folder, Number(port));
+          left = await readdir(folder);
+        },
+      }),
+    );
+    expect(left.filter((name) => name.startsWith("link-"))).toEqual([]);
   });
 });
 
