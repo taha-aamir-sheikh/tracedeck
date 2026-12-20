@@ -1,0 +1,5 @@
+packages:
+  - packages/*
+
+# Keep every dependency pinned to an exact version.
+savePrefix: ""
