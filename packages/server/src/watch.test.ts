@@ -64,12 +64,12 @@ test("a change during a refresh leads to one more, even if the first failed", as
   watcher.close();
 });
 
-test("polls every 2 seconds where watching is not supported", async () => {
+test("polls every second where watching is not supported", async () => {
   const watcher = watchLogs("logs", refresh, () => {
     throw new Error("not supported");
   });
   expect(watcher.mode).toBe("polling");
-  await vi.advanceTimersByTimeAsync(6500);
+  await vi.advanceTimersByTimeAsync(3500);
   expect(refresh).toHaveBeenCalledTimes(3);
   watcher.close();
   await vi.advanceTimersByTimeAsync(10_000);
@@ -81,7 +81,7 @@ test("falls back to polling when the watcher breaks", async () => {
   const watcher = watchLogs("logs", refresh, start);
   emitter.emit("error", new Error("too many files"));
   expect(watcher.mode).toBe("polling");
-  await vi.advanceTimersByTimeAsync(2500);
+  await vi.advanceTimersByTimeAsync(1500);
   expect(refresh).toHaveBeenCalledTimes(1);
   watcher.close();
 });

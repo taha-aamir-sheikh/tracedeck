@@ -1,7 +1,8 @@
 import { watch, type FSWatcher } from "node:fs";
 
 const GATHER_MS = 150;
-const POLL_MS = 2000;
+/** Leaves time to read the logs and still show a new row within 2 seconds. */
+const POLL_MS = 1000;
 /** Even a working watcher can miss an event, so look again now and then. */
 const SAFETY_POLL_MS = 30_000;
 
