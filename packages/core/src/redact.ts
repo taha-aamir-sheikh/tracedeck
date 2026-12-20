@@ -10,6 +10,13 @@ const START = String.raw`(?:(?<![A-Za-z0-9])|${AFTER_CODE})`;
 const TOKEN_START = String.raw`(?:(?<![\w-])|${AFTER_CODE})`;
 const AWS_START = String.raw`(?:(?<![A-Z0-9])|${AFTER_CODE})`;
 
+/**
+ * Checks the start after the first letter, which gives the same result. With a letter in
+ * front, the regex engines of older Node versions skip through text many times faster.
+ */
+const startingAt = (start: string, pattern: string): string =>
+  `${pattern.charAt(0)}(?<=${start}${pattern.charAt(0)})${pattern.slice(1)}`;
+
 /** Where terminals and programs split a long text: a line break, or two joined strings. */
 const GAP = String.raw`(?:\\?\r?\n[ \t]{0,20}|["'\x60]\s{0,20}\+\s{0,20}["'\x60])?`;
 
@@ -18,58 +25,73 @@ const GAP = String.raw`(?:\\?\r?\n[ \t]{0,20}|["'\x60]\s{0,20}\+\s{0,20}["'\x60]
  * otherwise a short one would take in the text on the next line.
  */
 const split = (
-  starts: readonly string[],
+  start: string,
+  names: readonly string[],
   character: string,
   count: number,
   end: string,
 ): string =>
-  `(?:${starts.map((start) => Array.from(start).join(GAP)).join("|")})(?:${GAP}${character}){${count}}${end}`;
+  `(?:${names.map((name) => startingAt(start, Array.from(name).join(GAP))).join("|")})(?:${GAP}${character}){${count}}${end}`;
 
 const SPLIT_SHAPES: readonly (readonly [type: string, pattern: RegExp])[] = (
   [
     [
       "aws-key",
-      AWS_START +
-        split(["AKIA", "ASIA", "ABIA", "ACCA"], "[A-Z0-9]", 16, "(?![A-Z0-9])"),
+      split(
+        AWS_START,
+        ["AKIA", "ASIA", "ABIA", "ACCA"],
+        "[A-Z0-9]",
+        16,
+        "(?![A-Z0-9])",
+      ),
     ],
     [
       "github-token",
-      START +
-        split(
-          ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"],
-          "[A-Za-z0-9]",
-          36,
-          `[\\w.-]{0,${MAX}}`,
-        ),
+      split(
+        START,
+        ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"],
+        "[A-Za-z0-9]",
+        36,
+        `[\\w.-]{0,${MAX}}`,
+      ),
     ],
-    [
-      "github-token",
-      START + split(["github_pat_"], "\\w", 82, `\\w{0,${MAX}}`),
-    ],
-    ["anthropic-key", split(["sk-ant-"], "[\\w-]", 80, `[\\w-]{0,${MAX}}`)],
+    ["github-token", split(START, ["github_pat_"], "\\w", 82, `\\w{0,${MAX}}`)],
+    ["anthropic-key", split("", ["sk-ant-"], "[\\w-]", 80, `[\\w-]{0,${MAX}}`)],
     [
       "openai-key",
-      START +
-        split(["sk-proj-", "sk-svcacct-"], "[\\w-]", 74, `[\\w-]{0,${MAX}}`),
+      split(
+        START,
+        ["sk-proj-", "sk-svcacct-"],
+        "[\\w-]",
+        74,
+        `[\\w-]{0,${MAX}}`,
+      ),
     ],
     [
       "openai-key",
-      START + split(["sk-"], "[A-Za-z0-9]", 48, `[A-Za-z0-9]{0,${MAX}}`),
+      split(START, ["sk-"], "[A-Za-z0-9]", 48, `[A-Za-z0-9]{0,${MAX}}`),
     ],
     [
       "stripe-key",
       split(
+        "",
         ["sk_live_", "sk_test_", "rk_live_", "rk_test_"],
         "[A-Za-z0-9]",
         24,
         `[A-Za-z0-9]{0,${MAX}}`,
       ),
     ],
-    ["npm-token", split(["npm_"], "[A-Za-z0-9]", 36, `[A-Za-z0-9]{0,${MAX}}`)],
-    ["google-key", split(["AIza"], "[\\w-]", 35, `[\\w-]{0,${MAX}}`)],
+    [
+      "npm-token",
+      split("", ["npm_"], "[A-Za-z0-9]", 36, `[A-Za-z0-9]{0,${MAX}}`),
+    ],
+    ["google-key", split("", ["AIza"], "[\\w-]", 35, `[\\w-]{0,${MAX}}`)],
     [
       "jwt",
-      `${TOKEN_START}eyJ[\\w-]{8,300}\\.(?:${GAP}[\\w-]){8,3000}\\.(?:${GAP}[\\w-]){43}[\\w-]{0,${MAX}}`,
+      startingAt(
+        TOKEN_START,
+        `eyJ[\\w-]{8,300}\\.(?:${GAP}[\\w-]){8,3000}\\.(?:${GAP}[\\w-]){43}[\\w-]{0,${MAX}}`,
+      ),
     ],
   ] as const
 ).map(([type, pattern]) => [type, new RegExp(pattern, "g")]);
@@ -91,12 +113,15 @@ const SERVICE_TOKENS = [
   `AGE-SECRET-KEY-1[A-Z0-9]{50,100}`,
   `discord(?:app)?\\.com\\/api\\/webhooks\\/\\d{10,30}\\/[\\w-]{40,200}`,
   // Telegram, after the number of the bot.
-  `(?<=\\d{8}):AA[\\w-]{33}(?![\\w-])`,
+  `:AA(?<=\\d{8}:AA)[\\w-]{33}(?![\\w-])`,
 ].map(
   (pattern) =>
     [
       "service-token",
-      new RegExp(pattern.startsWith("(") ? pattern : START + pattern, "g"),
+      new RegExp(
+        pattern.startsWith(":") ? pattern : startingAt(START, pattern),
+        "g",
+      ),
     ] as const,
 );
 
@@ -107,12 +132,19 @@ const SHAPES: readonly (readonly [type: string, pattern: RegExp])[] = [
     [
       [
         "github-token",
-        `${START}(?:gh[pousr]_[A-Za-z0-9][\\w.-]{29,${MAX}}|github_pat_[A-Za-z0-9]\\w{29,${MAX}})`,
+        startingAt(START, `gh[pousr]_[A-Za-z0-9][\\w.-]{29,${MAX}}`),
+      ],
+      [
+        "github-token",
+        startingAt(START, `github_pat_[A-Za-z0-9]\\w{29,${MAX}}`),
       ],
       ["anthropic-key", `sk-ant-[\\w-]{16,${MAX}}`],
       [
         "openai-key",
-        `${START}sk-(?:(?:proj|svcacct|admin|None|or-v1)-[\\w-]{20,${MAX}}|[A-Za-z0-9]{32,${MAX}})`,
+        startingAt(
+          START,
+          `sk-(?:(?:proj|svcacct|admin|None|or-v1)-[\\w-]{20,${MAX}}|[A-Za-z0-9]{32,${MAX}})`,
+        ),
       ],
       [
         "stripe-key",
@@ -129,7 +161,10 @@ const SHAPES: readonly (readonly [type: string, pattern: RegExp])[] = [
       ],
       [
         "jwt",
-        `${TOKEN_START}eyJ[\\w-]{8,${MAX}}\\.[\\w-]{8,${MAX}}(?:\\.[\\w-]{0,${MAX}}){1,3}`,
+        startingAt(
+          TOKEN_START,
+          `eyJ[\\w-]{8,${MAX}}\\.[\\w-]{8,${MAX}}(?:\\.[\\w-]{0,${MAX}}){1,3}`,
+        ),
       ],
     ] as const
   ).map(([type, pattern]) => [type, new RegExp(pattern, "g")] as const),
