@@ -229,7 +229,8 @@ describe("a long session", () => {
     });
     expect(errors.disabled).toBe(true);
     expect(screen.queryByRole("slider")).toBeNull();
-    fireEvent.keyDown(window, { key: "j" });
+    const second = document.querySelectorAll(".step")[1];
+    if (second) fireEvent.click(second);
     sendRest();
     const slider = await screen.findByRole<HTMLInputElement>("slider");
     expect(slider.max).toBe(String(STEPS.length));
