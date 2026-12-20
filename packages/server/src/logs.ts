@@ -1,11 +1,15 @@
-import { createReadStream } from "node:fs";
-import { open, readdir, stat } from "node:fs/promises";
+import { constants, createReadStream } from "node:fs";
+import { lstat, open, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { emptySummary, summarize, type FileSummary } from "@tracedeck/core";
 import { sha256, type Cache, type CacheEntry } from "./cache.js";
 
 const CHUNK_BYTES = 1024 * 1024;
 const TAIL_BYTES = 1024;
+/** Fails if the file became a link since it was listed. Windows has no such flag. */
+const READ_ONLY =
+  constants.O_RDONLY |
+  ((constants as Partial<typeof constants>).O_NOFOLLOW ?? 0);
 
 interface LogFile {
   readonly path: string;
@@ -42,7 +46,7 @@ async function findLogs(
       try {
         if (entry.isDirectory()) await visit(path);
         if (!isLog) continue;
-        const { size, mtimeMs } = await stat(path);
+        const { size, mtimeMs } = await lstat(path);
         files.push({ path, key, size, mtimeMs });
       } catch {
         unreadable += 1;
@@ -56,7 +60,7 @@ async function findLogs(
 async function hashTail(path: string, offset: number): Promise<string> {
   const start = Math.max(0, offset - TAIL_BYTES);
   const buffer = Buffer.alloc(offset - start);
-  const file = await open(path, "r");
+  const file = await open(path, READ_ONLY);
   try {
     const { bytesRead } = await file.read(buffer, 0, buffer.length, start);
     return sha256(buffer.subarray(0, bytesRead));
@@ -91,6 +95,7 @@ export async function* readBytes(
 ): AsyncGenerator<Uint8Array> {
   if (start >= end) return;
   const stream = createReadStream(path, {
+    flags: READ_ONLY as unknown as string,
     start,
     end: end - 1,
     highWaterMark: CHUNK_BYTES,

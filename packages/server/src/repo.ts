@@ -1,14 +1,18 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 
-/** Opening a network path such as \\server\share would contact that server. */
+/** Opening \\server\share, or /net/server on some systems, would contact that server. */
 const isLocal = (path: string): boolean =>
-  isAbsolute(path) && !/^[\\/]{2}/.test(path);
+  isAbsolute(path) && !/^(?:[\\/]{2}|\/(?:net|Network)\/)/.test(path);
+/** A worktree's file holds one path. */
+const MAX_GIT_FILE_BYTES = 10_000;
 
 /** A worktree's `.git` is a file that points into the main repo, so both count as one project. */
 function mainRepo(root: string): string {
   const git = join(root, ".git");
-  if (statSync(git).isDirectory()) return root;
+  const found = statSync(git);
+  // Anything but a small, normal file could keep the program waiting.
+  if (!found.isFile() || found.size > MAX_GIT_FILE_BYTES) return root;
   const main = /^gitdir: (.+)[\\/]\.git[\\/]worktrees[\\/]/m.exec(
     readFileSync(git, "utf8"),
   )?.[1];

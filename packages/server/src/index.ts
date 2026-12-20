@@ -12,4 +12,4 @@ export type { RunningSession } from "./running.js";
 export { writePrivateFile } from "./privateFile.js";
 export { promptReader } from "./prompts.js";
 export { DEFAULT_PORT, startServer } from "./server.js";
-export { LogStore } from "./store.js";
+export { projectsFolder, LogStore } from "./store.js";

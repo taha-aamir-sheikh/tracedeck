@@ -18,6 +18,7 @@ import {
   SECURITY_HEADERS,
 } from "./guard.js";
 import { liveEvents } from "./live.js";
+import { isSameUser } from "./peer.js";
 import { promptReader } from "./prompts.js";
 import { readRunning } from "./running.js";
 import { safeJson } from "./safeJson.js";
@@ -35,13 +36,15 @@ export interface ServerOptions {
   readonly port: number;
   readonly now: () => number;
   readonly timeZone: string;
+  /** Called after a sign-in, because the old link no longer works then. */
+  readonly onNewLink?: (signInUrl: string) => void;
 }
 
 export interface LocalServer {
   readonly address: AddressInfo;
   /** Address without the token, safe to show. */
   readonly origin: string;
-  /** Address that signs the browser in. It holds the token, so never print it. */
+  /** Address that signs one browser in, once. It holds a token, so never print it. */
   readonly signInUrl: string;
   close(): Promise<void>;
 }
@@ -103,7 +106,9 @@ export async function startServer(
   options: ServerOptions,
 ): Promise<LocalServer> {
   const { store, now, timeZone } = options;
-  const token = newToken();
+  const session = newToken();
+  // Other users can see the command that opens the browser, so this one works only once.
+  let signIn = newToken();
   const csrf = newToken();
   const webFiles = loadWebFiles();
   const prompts = promptReader(store);
@@ -147,17 +152,28 @@ export async function startServer(
       return;
     }
     const params = new URLSearchParams(query);
-    if (path === "/" && sameToken(params.get("t"), token)) {
+    const isSignedIn = hasValidCookie(request, address.port, session);
+    const isSigningIn = path === "/" && sameToken(params.get("t"), signIn);
+    if (isSigningIn) {
+      signIn = newToken();
       response.setHeader(
         "Set-Cookie",
-        `${cookieName(address.port)}=${token}; HttpOnly; SameSite=Strict; Path=/`,
+        `${cookieName(address.port)}=${session}; HttpOnly; SameSite=Strict; Path=/`,
       );
-      response.setHeader("Location", "/");
-      sendText(response, 303, "");
+      options.onNewLink?.(signInUrl());
+    }
+    if (!isSignedIn && !isSigningIn) {
+      sendText(
+        response,
+        401,
+        "Open TraceDeck with the link it gave you. Each link works once.",
+      );
       return;
     }
-    if (!hasValidCookie(request, address.port, token)) {
-      sendText(response, 401, "Open TraceDeck with the link it gave you.");
+    // Also for an old link in a browser that is signed in, so no token stays in the address.
+    if (path === "/" && params.has("t")) {
+      response.setHeader("Location", "/");
+      sendText(response, 303, "");
       return;
     }
     if (isWrite) {
@@ -207,6 +223,9 @@ export async function startServer(
   // Without `requireHostHeader: false`, Node would answer some requests without our headers.
   const server = createServer({ requireHostHeader: false }, handle);
   server.on("checkExpectation", handle);
+  server.on("connection", (socket) => {
+    if (!isSameUser(socket)) socket.destroy();
+  });
   server.on("clientError", (_error, socket) => {
     const headers = Object.entries(SECURITY_HEADERS)
       .map(([name, value]) => `${name}: ${value}\r\n`)
@@ -226,11 +245,17 @@ export async function startServer(
     if (await store.refresh()) live.changed();
   });
 
+  // Without a listener, a failed connection attempt would end the program.
+  server.on("error", () => undefined);
+
   const origin = `http://${LOCAL_ONLY}:${address.port}`;
+  const signInUrl = (): string => `${origin}/?t=${signIn}`;
   return {
     address,
     origin,
-    signInUrl: `${origin}/?t=${token}`,
+    get signInUrl() {
+      return signInUrl();
+    },
     async close() {
       watcher.close();
       live.close();

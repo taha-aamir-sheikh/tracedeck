@@ -4,6 +4,8 @@ import { safeJson } from "./safeJson.js";
 
 /** Sessions stop running just by time passing, so this is checked without any log change. */
 const CHECK_MS = 5000;
+/** A page that stopped reading would otherwise fill memory. It connects again by itself. */
+const MAX_WAITING_BYTES = 1_000_000;
 
 export interface LiveEvents {
   connect(response: ServerResponse): void;
@@ -22,12 +24,18 @@ export function liveEvents(
   const clients = new Set<ServerResponse>();
   let lastRunning = "";
 
+  const sendAll = (event: string): void => {
+    for (const client of clients)
+      if (client.writableLength > MAX_WAITING_BYTES) client.destroy();
+      else client.write(event);
+  };
+
   const sendRunning = async (): Promise<void> => {
     if (clients.size === 0) return;
     const event = eventText("running", await readRunning());
     if (event === lastRunning) return;
     lastRunning = event;
-    for (const client of clients) client.write(event);
+    sendAll(event);
   };
   const update = (): void => void sendRunning().catch(() => undefined);
   const timer = setInterval(update, CHECK_MS);
@@ -42,8 +50,7 @@ export function liveEvents(
       update();
     },
     changed() {
-      const event = eventText("changed", { at: new Date(now()).toISOString() });
-      for (const client of clients) client.write(event);
+      sendAll(eventText("changed", { at: new Date(now()).toISOString() }));
       update();
     },
     close() {

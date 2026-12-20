@@ -3,7 +3,10 @@ import type { IncomingMessage } from "node:http";
 
 export const SECURITY_HEADERS = {
   "Content-Security-Policy":
-    "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'",
+  // Keeps other sites from loading, opening or measuring anything here.
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Cross-Origin-Opener-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "Cache-Control": "no-store",
@@ -53,5 +56,10 @@ export function isFromThisServer(
 ): boolean {
   const { host, origin } = headers;
   const known = host === `127.0.0.1:${port}` || host === `localhost:${port}`;
-  return known && (origin === undefined || origin === `http://${host}`);
+  // Pages on other ports of this computer count as the same site, so cookies do not stop them.
+  const site = headers["sec-fetch-site"];
+  const isOwn = site === undefined || site === "same-origin" || site === "none";
+  return (
+    known && isOwn && (origin === undefined || origin === `http://${host}`)
+  );
 }
