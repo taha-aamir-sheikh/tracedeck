@@ -1,10 +1,9 @@
 import type { LearnedLimit, PlanLimits, SummaryData } from "@tracedeck/core";
 import type { ConfigReply } from "@tracedeck/server";
-import type { Loadable, Range } from "../api.js";
+import { RANGE_NAMES, type Loadable, type Range } from "../api.js";
 import { WindowBars } from "../charts/WindowBars.js";
 import type { Settings } from "../config.js";
 import { count, times, usd } from "../format.js";
-import { RANGE_NAMES } from "../overview/ValuePanel.js";
 import { Empty, Loaded, Loading, Section } from "../ui.js";
 import { AlertSettings } from "./AlertSettings.js";
 

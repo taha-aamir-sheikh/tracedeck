@@ -9,6 +9,7 @@ const SHOWN: Names = {
   toggle: () => undefined,
   project: (name) => name,
   text: (text) => text,
+  hiding: maskNames([]),
 };
 
 const CART = "/home/robin/acme/storefront/src/cart.ts";
@@ -59,12 +60,19 @@ test("adds up the changes of each file, without failed edits", () => {
   ]);
 });
 
-test("shows times from the start of the session", () => {
-  const start = "2026-01-13T09:05:00.000Z";
-  const at = (time: string): string => offset(`2026-01-13T${time}Z`, start);
+test("shows active time from the start of the session, without breaks", () => {
+  const time = (clock: string): number => Date.parse(`2026-01-13T${clock}Z`);
+  const spans = [
+    [time("09:05:00"), time("10:07:05")],
+    // An overnight break counts as nothing.
+    [time("23:00:00"), time("23:10:00")],
+  ] as const;
+  const at = (clock: string): string => offset(`2026-01-13T${clock}Z`, spans);
   expect(at("09:05:07.900")).toBe("0:07");
   expect(at("10:07:05.000")).toBe("1:02:05");
   expect(at("09:00:00.000")).toBe("0:00");
+  expect(at("22:00:00.000")).toBe("1:02:05");
+  expect(at("23:05:00.000")).toBe("1:07:05");
 });
 
 describe("summaryText", () => {
@@ -108,7 +116,7 @@ describe("summaryText", () => {
 
   test("works for a session without steps or a title", () => {
     const text = summaryText(replay({ title: null, steps: [] }), SHOWN);
-    expect(text).toMatch(/^Session without a prompt\n/);
+    expect(text).toMatch(/^Untitled session · Jan 13\n/);
     expect(text).not.toContain("Files:");
   });
 });

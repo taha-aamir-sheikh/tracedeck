@@ -153,8 +153,17 @@ describe("the new pages in a real browser", () => {
     await page.getByRole("button", { name: "Hide names" }).click();
     const [, hidden] = await downloadBy("Export CSV");
     expect(hidden).toContain("Project A");
+    expect(hidden).toMatch(/,Session \d+,/);
     for (const real of DEMO_NAMES)
       expect(hidden.toLowerCase()).not.toContain(real);
+    await page.getByRole("button", { name: "Hide names" }).click();
+    const box = page.getByRole("checkbox", { name: "Hide names in export" });
+    expect(await box.isChecked()).toBe(false);
+    await box.check();
+    const [, chosen] = await downloadBy("Export JSON");
+    for (const real of DEMO_NAMES)
+      expect(chosen.toLowerCase()).not.toContain(real);
+    expect(await page.locator("main").innerText()).toContain("storefront");
 
     const [dailyName, daily] = await downloadBy("Daily usage CSV");
     expect(dailyName).toBe("tracedeck-daily-usage.csv");

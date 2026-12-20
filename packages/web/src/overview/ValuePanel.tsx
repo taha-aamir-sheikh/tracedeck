@@ -1,14 +1,8 @@
 import type { SummaryData } from "@tracedeck/core";
-import type { Loadable, Range } from "../api.js";
+import { RANGE_NAMES, type Loadable, type Range } from "../api.js";
 import { Sparkline } from "../charts/Sparkline.js";
 import { times, usd } from "../format.js";
 import { Empty, Loaded, Section } from "../ui.js";
-
-export const RANGE_NAMES: Readonly<Record<Range, string>> = {
-  today: "today",
-  "7": "last 7 days",
-  "30": "last 30 days",
-};
 
 /** The plan is paid per month, so shorter periods are compared with their share of it. */
 const PLAN_SHARES: Readonly<Record<Range, string>> = {

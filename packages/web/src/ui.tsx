@@ -103,14 +103,16 @@ export function Loaded<T>({ state, what, rows, children }: LoadedProps<T>) {
 /** A table that scrolls sideways inside its own panel when the screen is narrow. */
 export function TablePanel({
   label,
+  className = "",
   children,
 }: {
   readonly label: string;
+  readonly className?: string;
   readonly children: ReactNode;
 }) {
   return (
     <div
-      className="panel table-panel"
+      className={`panel table-panel ${className}`}
       role="region"
       aria-label={label}
       tabIndex={0}
@@ -119,6 +121,106 @@ export function TablePanel({
     </div>
   );
 }
+
+interface TipProps {
+  readonly text: string;
+  readonly className?: string;
+  readonly children: ReactNode;
+}
+
+const TIP_HALF_WIDTH = 160;
+
+interface Point {
+  readonly left: number;
+  readonly top: number;
+}
+
+const below = (box: DOMRect): Point => ({
+  left: Math.min(
+    Math.max(box.left + box.width / 2, TIP_HALF_WIDTH),
+    innerWidth - TIP_HALF_WIDTH,
+  ),
+  top: box.bottom + 6,
+});
+
+/**
+ * A tooltip that shows at once on hover and on keyboard focus of the element that gets
+ * `handlers`. It is fixed to the window, so no scrolling panel cuts it off. With
+ * `onlyIfCut`, it shows only when the element's text does not fit.
+ */
+export function useTip(text: string, onlyIfCut = false) {
+  const id = useId();
+  const [at, setAt] = useState<Point | null>(null);
+  const show = ({ currentTarget }: { currentTarget: Element }): void => {
+    const cut = currentTarget.querySelector(".cut") ?? currentTarget;
+    if (onlyIfCut && cut.scrollWidth <= cut.clientWidth) return;
+    setAt(below(currentTarget.getBoundingClientRect()));
+  };
+  const hide = (): void => {
+    setAt(null);
+  };
+  return {
+    handlers: {
+      // Cut text is whole in the accessible name already.
+      "aria-describedby": onlyIfCut ? undefined : id,
+      onMouseEnter: show,
+      onFocus: show,
+      onMouseLeave: hide,
+      onBlur: hide,
+      onKeyDown: ({ key }: { key: string }) => {
+        if (key === "Escape") hide();
+      },
+    },
+    // A description must be there before focus, but whole text need not be there twice.
+    tip:
+      onlyIfCut && at === null ? null : (
+        <span
+          id={id}
+          role="tooltip"
+          className="tip-text"
+          hidden={at === null}
+          style={at ?? undefined}
+        >
+          {text}
+        </span>
+      ),
+  };
+}
+
+interface CutCellProps {
+  readonly full: string;
+  readonly children: ReactNode;
+}
+
+/** A table cell whose text may be cut off, whole on hover and on focus of its link. */
+export function CutCell({ full, children }: CutCellProps) {
+  const { handlers, tip } = useTip(full, true);
+  return (
+    <td className="text" {...handlers}>
+      {children}
+      {tip}
+    </td>
+  );
+}
+
+/** A short explanation that shows at once on hover and on keyboard focus. */
+export function Tip({ text, className = "", children }: TipProps) {
+  const { handlers, tip } = useTip(text);
+  return (
+    <span className={`tip ${className}`} tabIndex={0} {...handlers}>
+      {children}
+      {tip}
+    </span>
+  );
+}
+
+/** A small "?" that explains the thing before it. */
+export const Help = ({ text }: { readonly text: string }) => (
+  <Tip text={text} className="help">
+    <span aria-hidden="true">?</span>
+    <span className="sr-only">What is this?</span>
+  </Tip>
+);
 
 interface StackRowProps {
   /** The whole row opens this page. */

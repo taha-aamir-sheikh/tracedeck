@@ -266,7 +266,7 @@ describe("SessionsPage", () => {
         .getAllByRole("listitem")
         .map(({ textContent }) => textContent);
     expect(list()[1]).toMatch(
-      /^Fix the cart total in storefront≈ \$12\.50storefront · Jan 13, .* · 1h 0mIdle$/,
+      /^Fix the cart total in storefront≈ \$12\.50storefront · Jan 13, .* · 1h 0m activeIdle$/,
     );
     fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
       target: { value: "Value" },

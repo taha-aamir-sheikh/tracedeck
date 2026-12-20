@@ -26,6 +26,8 @@ export function percent(share: number): string {
   return `${Math.round(share * 100)}%`;
 }
 
+export const ACTIVE_TIME = "Active time. Breaks over 5 min are not counted.";
+
 export function duration(ms: number): string {
   // Never more than the clock of a replay shows.
   const minutes = Math.floor(ms / 60_000);

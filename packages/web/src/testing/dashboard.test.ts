@@ -81,6 +81,16 @@ describe("dashboard in a real browser", () => {
     await keyboard.press("g");
     await keyboard.press("s");
     await page.getByRole("heading", { level: 1, name: "Sessions" }).waitFor();
+    await keyboard.press("g");
+    await keyboard.press("p");
+    await page
+      .getByRole("heading", { level: 1, name: "Plan and limits" })
+      .waitFor();
+    await keyboard.press("g");
+    await keyboard.press("x");
+    await page
+      .getByRole("heading", { level: 1, name: "Secret Shield" })
+      .waitFor();
 
     const hide = page.getByRole("button", { name: "Hide names" });
     await keyboard.press("h");
@@ -100,7 +110,7 @@ describe("dashboard in a real browser", () => {
     expect(await page.content()).toContain("storefront");
     await page.keyboard.press("h");
     for (const [path, heading] of PAGES) {
-      await open(path, heading);
+      await open(path, path === REPLAY[0] ? /^Session \d+$/ : heading);
       const html = (await page.content()).toLowerCase();
       for (const name of DEMO_NAMES) expect(html, path).not.toContain(name);
       expect(html, path).not.toContain("payments api");

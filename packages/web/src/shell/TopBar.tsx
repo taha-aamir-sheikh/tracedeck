@@ -1,5 +1,6 @@
 import type { ProjectUse } from "@tracedeck/core";
 import type { RefObject } from "react";
+import { useEffect, useRef } from "react";
 import type { Filter, Range } from "../api.js";
 import { useLive, type LiveStatus } from "../live.js";
 import { useNames } from "../names.js";
@@ -55,8 +56,24 @@ export function TopBar(props: TopBarProps) {
   const { plan, menuOpen, toggleMenu } = props;
   const names = useNames();
   const sorted = projects.map(({ project }) => project).sort();
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const box = bar.current;
+    if (!box) return;
+    // The sidebar stays just below this bar, which grows when its controls wrap.
+    const observer = new ResizeObserver(() => {
+      document.documentElement.style.setProperty(
+        "--top-bar",
+        `${box.offsetHeight}px`,
+      );
+    });
+    observer.observe(box);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
   return (
-    <header className="top-bar">
+    <header className="top-bar" ref={bar}>
       <button
         type="button"
         className="menu-button"

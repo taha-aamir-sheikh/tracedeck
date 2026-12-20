@@ -1,15 +1,17 @@
+import { activeUntil } from "@tracedeck/core/spans";
 import type { SessionReplay } from "@tracedeck/server";
 import { useEffect, useMemo, useRef } from "react";
-import { useApi, type Loadable } from "../api.js";
-import { count } from "../format.js";
+import { inRange, useApi, type Loadable, type Range } from "../api.js";
+import { ACTIVE_TIME, count, duration } from "../format.js";
 import { useLive } from "../live.js";
-import { LogText, useNames } from "../names.js";
+import { LogText, sessionTitle, useNames } from "../names.js";
 import { Link, navigate } from "../router.js";
 import { onKeys } from "../shell/useShortcuts.js";
 import {
   CopyButton,
   Empty,
   Failed,
+  Help,
   Loaded,
   Loading,
   useNarrow,
@@ -40,24 +42,37 @@ interface PartProps {
   readonly state: Replay;
 }
 
+/** The period chosen above, as the list that this session was opened from shows it. */
+export interface Period {
+  readonly since: string;
+  readonly range: Range;
+}
+
 interface HeaderProps {
   readonly replay: SessionReplay;
   /** Null while the wanted step has not loaded yet. */
   readonly select: ((number: number) => void) | null;
+  readonly period: Period | null;
 }
 
-function Header({ replay, select }: HeaderProps) {
+/** The part of a session's active time in the period, if it also ran before. */
+function inPeriod(replay: SessionReplay, period: Period | null): string | null {
+  if (period === null || replay.startedAt >= period.since) return null;
+  const before = activeUntil(replay.spans, Date.parse(period.since));
+  return `${duration(replay.activeMs - before)} ${inRange(period.range)}`;
+}
+
+function Header({ replay, select, period }: HeaderProps) {
   const names = useNames();
-  const { title, project, steps } = replay;
+  const { project, steps } = replay;
   const firstError = steps.findIndex(({ kind }) => kind === "error") + 1;
+  const title = sessionTitle(names, replay);
+  const part = inPeriod(replay, period);
   return (
     <header className="replay-header">
       <div className="replay-title">
         <h1 className="session-title">
-          <LogText
-            text={title ?? "Session without a prompt"}
-            project={project}
-          />
+          <LogText text={title} project={project} />
         </h1>
         <div className="actions">
           <button
@@ -78,8 +93,14 @@ function Header({ replay, select }: HeaderProps) {
       <dl className="facts">
         {sessionFacts(replay, names).map(([name, value]) => (
           <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value}</dd>
+            <dt>
+              {name}
+              {name === "Duration" && <Help text={ACTIVE_TIME} />}
+            </dt>
+            <dd>
+              {value}
+              {name === "Duration" && part !== null && <small>{part}</small>}
+            </dd>
           </div>
         ))}
       </dl>
@@ -178,7 +199,7 @@ const Rest = ({ replay: { totalSteps }, rest }: RestProps) =>
   );
 
 function Steps({ replay, state, rest }: PartProps & RestProps) {
-  const { steps, startedAt } = replay;
+  const { steps } = replay;
   const { rows, selected, select } = state;
   const isNarrow = useNarrow();
   const files = useMemo(() => changedFiles(steps), [steps]);
@@ -216,7 +237,9 @@ function Steps({ replay, state, rest }: PartProps & RestProps) {
         {isComplete(replay) ? (
           <Scrubber
             steps={steps}
-            start={startedAt}
+            spans={replay.spans}
+            project={replay.project}
+            activeMs={replay.activeMs}
             selected={selected}
             select={select}
           />
@@ -228,11 +251,15 @@ function Steps({ replay, state, rest }: PartProps & RestProps) {
   );
 }
 
-function ReplayView({ replay, rest }: RestProps) {
+interface ViewProps extends RestProps {
+  readonly period: Period | null;
+}
+
+function ReplayView({ replay, rest, period }: ViewProps) {
   const state = useReplay(replay.steps);
   return (
     <>
-      <Header replay={replay} select={state.select} />
+      <Header replay={replay} select={state.select} period={period} />
       {replay.steps.length === 0 ? (
         <Empty>This session has no steps to replay.</Empty>
       ) : (
@@ -243,9 +270,9 @@ function ReplayView({ replay, rest }: RestProps) {
 }
 
 /** A link can open a step that is not among the first ones. */
-const WaitForStep = ({ replay, rest }: RestProps) => (
+const WaitForStep = ({ replay, rest, period }: ViewProps) => (
   <>
-    <Header replay={replay} select={null} />
+    <Header replay={replay} select={null} period={period} />
     {rest.failed ? (
       <Failed what="this step" onRetry={rest.reload} />
     ) : (
@@ -254,7 +281,12 @@ const WaitForStep = ({ replay, rest }: RestProps) => (
   </>
 );
 
-export function ReplayPage({ id }: { readonly id: string }) {
+interface ReplayPageProps {
+  readonly id: string;
+  readonly period?: Period | null;
+}
+
+export function ReplayPage({ id, period = null }: ReplayPageProps) {
   const { running } = useLive();
   // Only a session that still runs gets new steps.
   const follows = running?.some((session) => session.id === id) === true;
@@ -284,9 +316,9 @@ export function ReplayPage({ id }: { readonly id: string }) {
               !isComplete(replay) &&
               (stepInAddress() ?? 1) > replay.steps.length;
             return isWaiting ? (
-              <WaitForStep replay={replay} rest={rest} />
+              <WaitForStep replay={replay} rest={rest} period={period} />
             ) : (
-              <ReplayView replay={replay} rest={rest} />
+              <ReplayView replay={replay} rest={rest} period={period} />
             );
           }}
         </Loaded>

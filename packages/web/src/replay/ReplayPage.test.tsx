@@ -178,7 +178,7 @@ describe("ReplayPage", () => {
     fireEvent.change(scrubber, { target: { value: "9" } });
     expect(text()).toContain("Step 9 of 9");
     expect(scrubber.getAttribute("aria-valuetext")).toBe(
-      "Step 9 of 9, at 0:00",
+      "Step 9 of 9, reply at 0:00",
     );
     expect(within(inspector()).getByText("[hidden: jwt]").className).toBe(
       "secret",

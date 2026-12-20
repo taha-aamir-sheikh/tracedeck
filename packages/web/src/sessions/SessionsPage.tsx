@@ -1,10 +1,19 @@
 import type { SessionList, SessionRow } from "@tracedeck/server";
 import { useDeferredValue, useMemo, useState } from "react";
-import { apiPath, useApi, type Filter } from "../api.js";
-import { count, dateTime, duration, usd } from "../format.js";
-import { LogText, PlaceName, useNames } from "../names.js";
+import { apiPath, inRange, useApi, type Filter, type Range } from "../api.js";
+import { ACTIVE_TIME, count, dateTime, duration, usd } from "../format.js";
+import { LogText, PlaceName, sessionTitle, useNames } from "../names.js";
 import { Link, navigate, sessionPath } from "../router.js";
-import { Empty, Loaded, StackRow, TablePanel, useNarrow } from "../ui.js";
+import {
+  CutCell,
+  Empty,
+  Help,
+  Loaded,
+  StackRow,
+  TablePanel,
+  Tip,
+  useNarrow,
+} from "../ui.js";
 import { ExportButtons } from "./ExportButtons.js";
 import {
   COLUMNS,
@@ -15,8 +24,39 @@ import {
 
 const PAGE_SIZE = 50;
 
-const Title = ({ title, project }: SessionRow) =>
-  title === null ? "No prompt" : <LogText text={title} project={project} />;
+/** No prompt and no cost: nothing happened worth a row. */
+const isEmptySession = ({ prompts, valueUsd }: SessionRow): boolean =>
+  prompts.length === 0 && valueUsd === 0;
+
+function Title(session: SessionRow) {
+  const names = useNames();
+  return (
+    <LogText text={sessionTitle(names, session)} project={session.project} />
+  );
+}
+
+interface ActiveProps {
+  readonly session: SessionRow;
+  readonly range: Range;
+}
+
+/** Active time in the chosen period, marked when the session also ran before it. */
+export function Active({ session, range }: ActiveProps) {
+  const inPeriod = `${duration(session.activeMs)} ${inRange(range)}`;
+  return (
+    <>
+      {duration(session.activeMs)}
+      {session.partial && (
+        <Tip
+          className="partial"
+          text={`${duration(session.totalActiveMs)} active in total · ${inPeriod}`}
+        >
+          partial
+        </Tip>
+      )}
+    </>
+  );
+}
 
 const Status = ({ running }: SessionRow) =>
   running ? (
@@ -27,11 +67,9 @@ const Status = ({ running }: SessionRow) =>
     <span className="status idle">Idle</span>
   );
 
-interface SessionProps {
-  readonly session: SessionRow;
-}
+type SessionProps = ActiveProps;
 
-function Row({ session }: SessionProps) {
+function Row({ session, range }: SessionProps) {
   const names = useNames();
   const { errors } = session;
   const path = sessionPath(session.id);
@@ -42,16 +80,18 @@ function Row({ session }: SessionProps) {
         navigate(path);
       }}
     >
-      <td className="text">
+      <CutCell full={names.text(sessionTitle(names, session), session.project)}>
         <Link to={path}>
           <Title {...session} />
         </Link>
-      </td>
+      </CutCell>
       <td>
         <PlaceName name={names.project(session.project)} />
       </td>
       <td className="number">{dateTime(session.startedAt)}</td>
-      <td className="number">{duration(session.activeMs)}</td>
+      <td className="number">
+        <Active session={session} range={range} />
+      </td>
       <td className="number">{count(session.prompts.length)}</td>
       <td className={errors.length > 0 ? "number danger" : "number"}>
         {count(errors.length)}
@@ -73,7 +113,7 @@ function Stacked({ session }: SessionProps) {
       facts={[
         names.project(session.project),
         dateTime(session.startedAt),
-        duration(session.activeMs),
+        `${duration(session.activeMs)} active${session.partial ? " (partial)" : ""}`,
       ]}
       value={usd(session.valueUsd)}
       status={<Status {...session} />}
@@ -113,6 +153,7 @@ function TableHead({ sort, setSort }: SortProps) {
                   {isActive && (sort.descending ? "↓" : "↑")}
                 </span>
               </button>
+              {name === "Duration" && <Help text={ACTIVE_TIME} />}
             </th>
           );
         })}
@@ -138,7 +179,12 @@ const SortSelect = ({ sort, setSort }: SortProps) => (
   </label>
 );
 
-function Sessions({ sessions }: Pick<SessionList, "sessions">) {
+interface SessionsProps {
+  readonly sessions: readonly SessionRow[];
+  readonly range: Range;
+}
+
+function Sessions({ sessions, range }: SessionsProps) {
   const isNarrow = useNarrow();
   const [sort, setSort] = useState<Sort>({
     column: "Started",
@@ -161,16 +207,16 @@ function Sessions({ sessions }: Pick<SessionList, "sessions">) {
           <SortSelect sort={sort} setSort={changeSort} />
           <ul className="panel" aria-label="Sessions">
             {shown.map((session) => (
-              <Stacked key={session.id} session={session} />
+              <Stacked key={session.id} session={session} range={range} />
             ))}
           </ul>
         </>
       ) : (
-        <TablePanel label="Sessions">
+        <TablePanel label="Sessions" className="sessions-table">
           <TableHead sort={sort} setSort={changeSort} />
           <tbody>
             {shown.map((session) => (
-              <Row key={session.id} session={session} />
+              <Row key={session.id} session={session} range={range} />
             ))}
           </tbody>
         </TablePanel>
@@ -217,7 +263,14 @@ export function SessionsPage(props: SessionsPageProps) {
   const wanted = useDeferredValue(search.trim());
   const path = apiPath("sessions", filter, wanted);
   const state = useApi<SessionList>(path);
-  const found = state.data?.sessions.length;
+  const [showsEmpty, setShowsEmpty] = useState(false);
+  const all = state.data?.sessions;
+  const empty = all?.filter(isEmptySession).length ?? 0;
+  const listed = useMemo(
+    () => (showsEmpty ? all : all?.filter((one) => !isEmptySession(one))),
+    [all, showsEmpty],
+  );
+  const found = listed?.length;
   return (
     <>
       <div className="title-row">
@@ -231,19 +284,32 @@ export function SessionsPage(props: SessionsPageProps) {
             Clear search
           </button>
         )}
+        {empty > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowsEmpty(!showsEmpty);
+            }}
+          >
+            {`${showsEmpty ? "Hide" : "Show"} ${count(empty)} empty ${empty === 1 ? "session" : "sessions"}`}
+          </button>
+        )}
       </div>
       <Loaded state={state} what="the sessions" rows={8}>
         {({ sessions }) =>
-          sessions.length > 0 ? (
+          (listed ?? sessions).length > 0 ? (
             <>
+              {/* Exports hold empty sessions too, as they are part of the record. */}
               <ExportButtons sessions={sessions} filter={filter} />
-              <Sessions sessions={sessions} />
+              <Sessions sessions={listed ?? sessions} range={filter.range} />
             </>
           ) : (
             <Empty>
-              {wanted === ""
-                ? "No sessions in this period."
-                : "No session matches this search in the chosen period and project."}
+              {sessions.length > 0
+                ? "Only empty sessions here, without a prompt or cost."
+                : wanted === ""
+                  ? "No sessions in this period."
+                  : "No session matches this search in the chosen period and project."}
             </Empty>
           )
         }

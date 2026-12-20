@@ -66,7 +66,13 @@ function Page(props: PageProps) {
       There is no page here. <Link to="/">Go to the overview</Link>
     </Empty>
   ) : (
-    <ReplayPage key={id} id={decodeURIComponent(id)} />
+    <ReplayPage
+      key={id}
+      id={decodeURIComponent(id)}
+      period={
+        summary.data && { since: summary.data.since, range: filter.range }
+      }
+    />
   );
 }
 

@@ -181,7 +181,7 @@ interface InspectorProps {
 /** Everything about the selected step. */
 export function Inspector(props: InspectorProps) {
   const { row, selected, replay, select } = props;
-  const { steps, startedAt } = replay;
+  const { steps, spans } = replay;
   const step = steps[selected - 1];
   if (!step) return null;
   const tokens = newTokens(step);
@@ -194,7 +194,7 @@ export function Inspector(props: InspectorProps) {
         </h2>
         <p className="status-line">
           <span className={`tag ${step.kind}`}>{step.kind}</span>{" "}
-          {offset(step.at, startedAt)}
+          {offset(step.at, spans)}
           {tokens > 0 && ` · ${compact(tokens)} new tokens`}
         </p>
       </header>

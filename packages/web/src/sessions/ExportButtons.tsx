@@ -42,6 +42,9 @@ interface ExportButtonsProps {
 
 export function ExportButtons({ sessions, filter }: ExportButtonsProps) {
   const names = useNames();
+  // Follows "Hide names" until chosen here.
+  const [choice, setHidesNames] = useState<boolean | null>(null);
+  const hidesNames = choice ?? names.hidden;
   const [hasFailed, setHasFailed] = useState(false);
   const exportDays = (format: Format): void => {
     getJson<DailyUse[]>(apiPath("daily", filter)).then(
@@ -56,6 +59,16 @@ export function ExportButtons({ sessions, filter }: ExportButtonsProps) {
   };
   return (
     <div className="exports">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={hidesNames}
+          onChange={(event) => {
+            setHidesNames(event.target.checked);
+          }}
+        />
+        Hide names in export
+      </label>
       {FORMATS.map((format) => (
         <button
           key={format}
@@ -64,7 +77,7 @@ export function ExportButtons({ sessions, filter }: ExportButtonsProps) {
             download(
               "sessions",
               format,
-              sessionRows(sessions, names.hidden ? names : undefined),
+              sessionRows(sessions, hidesNames ? names.hiding : undefined),
             );
           }}
         >

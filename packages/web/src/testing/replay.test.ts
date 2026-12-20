@@ -262,7 +262,7 @@ describe("replay in a real browser", () => {
   test("hide names removes every real name from Replay and its summary", async () => {
     const { page, open } = dashboard;
     await page.keyboard.press("h");
-    await open(REPLAY, "Refunds over $500");
+    await open(REPLAY, /^Session \d+$/);
     for (let number = 1; ; number += 1) {
       const html = (await page.content()).toLowerCase();
       for (const name of [...DEMO_NAMES, "payments api"])

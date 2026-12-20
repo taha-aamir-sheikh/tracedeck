@@ -34,7 +34,10 @@ export function Nav({ path, open, secrets, onFollow }: NavProps) {
           </li>
         ))}
       </ul>
-      <p className="promise">100% local · read-only · secrets hidden</p>
+      <p className="promise">
+        <span>100% local ·</span> <span>read-only ·</span>{" "}
+        <span>secrets hidden</span>
+      </p>
     </nav>
   );
 }

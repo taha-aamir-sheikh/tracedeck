@@ -1,7 +1,8 @@
 import type { ReplayStep } from "@tracedeck/core";
+import { activeUntil, type Span } from "@tracedeck/core/spans";
 import type { SessionReplay } from "@tracedeck/server";
 import { count, dateTime, duration, usd } from "../format.js";
-import type { Names } from "../names.js";
+import { sessionTitle, type Names } from "../names.js";
 
 export type StepFilter =
   "all" | "prompt" | "edit" | "error" | { readonly file: string };
@@ -80,12 +81,9 @@ export function changedFiles(steps: readonly ReplayStep[]): ChangedFile[] {
 export const newTokens = ({ tokens }: ReplayStep): number =>
   tokens === null ? 0 : tokens.input + tokens.cacheWrite + tokens.output;
 
-/** Time since the start, such as "4:05" or "1:02:05". */
-export function offset(at: string, start: string): string {
-  const seconds = Math.max(
-    0,
-    Math.floor((Date.parse(at) - Date.parse(start)) / 1000),
-  );
+/** A time as a replay clock shows it, such as "4:05" or "1:02:05". */
+export function clockOf(ms: number): string {
+  const seconds = Math.floor(ms / 1000);
   const two = (value: number): string => String(value).padStart(2, "0");
   const minutes = Math.floor(seconds / 60) % 60;
   const hours = Math.floor(seconds / 3600);
@@ -93,6 +91,10 @@ export function offset(at: string, start: string): string {
     ? `${hours}:${two(minutes)}:${two(seconds % 60)}`
     : `${minutes}:${two(seconds % 60)}`;
 }
+
+/** Active time since the start, without breaks over 5 min. */
+export const offset = (at: string, spans: readonly Span[]): string =>
+  clockOf(activeUntil(spans, Date.parse(at)));
 
 /** A file as its path inside the project, or masked while names are hidden. */
 export function fileName(
@@ -141,7 +143,7 @@ const withoutCode = (text: string): string =>
 
 /** A plain-text summary without code, command output or secrets. */
 export function summaryText(replay: SessionReplay, names: Names): string {
-  const { steps, title, project, startedAt } = replay;
+  const { steps, project, spans } = replay;
   const files = changedFiles(steps).map(
     ({ file, added, removed }) =>
       `- ${fileName(file, replay, names)} (+${added} -${removed})`,
@@ -151,12 +153,12 @@ export function summaryText(replay: SessionReplay, names: Names): string {
     const tool =
       call === null ? "Claude Code" : (steps[call - 1]?.tool ?? "Tool");
     const later = fix === null ? "" : `, worked again in step ${fix}`;
-    return [`- ${tool} failed at ${offset(at, startedAt)}${later}`];
+    return [`- ${tool} failed at ${offset(at, spans)}${later}`];
   });
   const list = (name: string, lines: readonly string[]): string[] =>
     lines.length === 0 ? [] : ["", `${name}:`, ...lines];
   return [
-    names.text(withoutCode(title ?? "Session without a prompt"), project),
+    names.text(withoutCode(sessionTitle(names, replay)), project),
     ...sessionFacts(replay, names).map(([name, value]) => `${name}: ${value}`),
     ...list("Files", files),
     ...list("Errors", errors),

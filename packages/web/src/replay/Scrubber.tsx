@@ -1,9 +1,13 @@
 import type { ReplayStep } from "@tracedeck/core";
-import { memo } from "react";
-import { count } from "../format.js";
-import { newTokens, offset } from "./steps.js";
+import type { Span } from "@tracedeck/core/spans";
+import { memo, useRef, useState } from "react";
+import { compact, count } from "../format.js";
+import { useNames, type Names } from "../names.js";
+import { clockOf, newTokens, offset } from "./steps.js";
 
 const MAX_COLUMNS = 240;
+/** Half the widest tooltip, so it stays inside the window. */
+const TIP_ROOM = 160;
 const HEIGHT = 48;
 /** Room above the bars for the marks of edits and errors. */
 const MARKS = 10;
@@ -51,19 +55,95 @@ const Shapes = memo(function Shapes({ steps }: StepsProps) {
   );
 });
 
+const SHORT_TITLE = 60;
+
+/** What the tooltip says about a step: number, time, kind, title and tokens. */
+export function stepTip(
+  steps: readonly ReplayStep[],
+  number: number,
+  spans: readonly Span[],
+  names: Pick<Names, "text">,
+  project: string,
+): string {
+  const step = steps[number - 1];
+  if (!step) return "";
+  const title = names.text(step.file ?? step.title, project);
+  const short =
+    title.length > SHORT_TITLE ? `${title.slice(0, SHORT_TITLE - 1)}…` : title;
+  const tokens = newTokens(step);
+  return [
+    `Step ${count(number)}`,
+    offset(step.at, spans),
+    step.kind,
+    short,
+    tokens > 0 ? `${compact(tokens)} tokens` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 interface ScrubberProps extends StepsProps {
-  readonly start: string;
+  readonly spans: readonly Span[];
+  readonly project: string;
+  /** The whole session, which may go on after its last step. */
+  readonly activeMs: number;
   readonly selected: number;
   readonly select: (number: number) => void;
 }
 
-export function Scrubber({ steps, start, selected, select }: ScrubberProps) {
+export function Scrubber(props: ScrubberProps) {
+  const { steps, spans, project, activeMs, selected, select } = props;
+  const names = useNames();
+  const track = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [focused, setFocused] = useState(false);
   const columns = columnsFor(steps);
   const x = ((selected - 0.5) / steps.length) * columns;
-  const at = offset(steps[selected - 1]?.at ?? start, start);
+  const last = steps.at(-1)?.at ?? "";
+  const at = offset(steps[selected - 1]?.at ?? last, spans);
+  // The mouse wins over the keys, as it moves on purpose.
+  const shown = hovered ?? (focused ? selected : null);
+  const box = shown === null ? null : track.current?.getBoundingClientRect();
   return (
     <div className="scrubber">
-      <div className="scrubber-track">
+      <div
+        ref={track}
+        className="scrubber-track"
+        onMouseMove={({ clientX, currentTarget }) => {
+          const { left, width } = currentTarget.getBoundingClientRect();
+          const share = (clientX - left) / width;
+          setHovered(
+            Math.min(
+              steps.length,
+              Math.max(1, Math.ceil(share * steps.length)),
+            ),
+          );
+        }}
+        onMouseLeave={() => {
+          setHovered(null);
+        }}
+        onFocus={() => {
+          setFocused(true);
+        }}
+        onBlur={() => {
+          setFocused(false);
+        }}
+      >
+        {shown !== null && box && (
+          <span
+            className="tip-text scrubber-tip"
+            role="tooltip"
+            style={{
+              left: Math.min(
+                box.left + ((shown - 0.5) / steps.length) * box.width,
+                innerWidth - TIP_ROOM,
+              ),
+              top: box.top - 8,
+            }}
+          >
+            {stepTip(steps, shown, spans, names, project)}
+          </span>
+        )}
         <svg
           viewBox={`0 0 ${columns} ${HEIGHT}`}
           preserveAspectRatio="none"
@@ -81,7 +161,7 @@ export function Scrubber({ steps, start, selected, select }: ScrubberProps) {
         <input
           type="range"
           aria-label="Position in the session"
-          aria-valuetext={`Step ${selected} of ${steps.length}, at ${at}`}
+          aria-valuetext={`Step ${selected} of ${steps.length}, ${steps[selected - 1]?.kind ?? ""} at ${at}`}
           min={1}
           max={steps.length}
           value={selected}
@@ -96,8 +176,7 @@ export function Scrubber({ steps, start, selected, select }: ScrubberProps) {
         <span className="edit-key">edit</span>
         <span className="error-key">error</span>
         <span className="scrubber-end">
-          {count(steps.length)} steps ·{" "}
-          {offset(steps.at(-1)?.at ?? start, start)}
+          {count(steps.length)} steps · {clockOf(activeMs)} active
         </span>
       </div>
     </div>

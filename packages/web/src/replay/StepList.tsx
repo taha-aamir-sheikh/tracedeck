@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { compact } from "../format.js";
 import { LogText, PlaceName, useNames } from "../names.js";
-import { Empty } from "../ui.js";
+import { Empty, useTip } from "../ui.js";
 import { fileName, newTokens, offset, type TimelineRow } from "./steps.js";
 
 /** Must match the height of `.step` in the styles. */
@@ -21,13 +21,18 @@ interface StepRowProps {
 
 function StepRow({ row, replay, selected, select }: StepRowProps) {
   const names = useNames();
-  const { steps, startedAt, project } = replay;
+  const { steps, spans, project } = replay;
   const step = steps[row.first - 1];
+  const full =
+    step?.file == null
+      ? names.text(step?.title ?? "", project)
+      : fileName(step.file, replay, names);
+  const { handlers, tip } = useTip(full, true);
   if (!step) return null;
   const reads = steps.slice(row.first - 1, row.last);
   const tokens = reads.reduce((sum, read) => sum + newTokens(read), 0);
   const onlyFiles = reads.every(({ file }) => file !== null);
-  return (
+  const button = (
     <button
       type="button"
       className="step"
@@ -35,10 +40,11 @@ function StepRow({ row, replay, selected, select }: StepRowProps) {
       onClick={() => {
         select(row.first);
       }}
+      {...handlers}
     >
-      <span className="step-time">{offset(step.at, startedAt)}</span>
+      <span className="step-time">{offset(step.at, spans)}</span>
       <span className={`tag ${step.kind}`}>{step.kind}</span>
-      <span className="step-title">
+      <span className="step-title cut">
         {reads.length > 1 ? (
           `${reads.length} ${onlyFiles ? "files" : "files and searches"}`
         ) : step.file === null ? (
@@ -49,6 +55,12 @@ function StepRow({ row, replay, selected, select }: StepRowProps) {
       </span>
       <span className="step-tokens">{tokens > 0 && compact(tokens)}</span>
     </button>
+  );
+  return (
+    <>
+      {button}
+      {reads.length === 1 && tip}
+    </>
   );
 }
 

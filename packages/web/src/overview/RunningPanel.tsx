@@ -6,6 +6,7 @@ import { useLive } from "../live.js";
 import { LogText, PlaceName, useNames } from "../names.js";
 import { Link, sessionPath } from "../router.js";
 import {
+  CutCell,
   Empty,
   Loading,
   Section,
@@ -55,9 +56,9 @@ function Row({ session }: { readonly session: RunningSession }) {
       <td>
         <PlaceName name={names.project(project)} />
       </td>
-      <td className="text">
+      <CutCell full={names.text(session.task ?? "No prompt yet", project)}>
         <Task {...session} />
-      </td>
+      </CutCell>
       <td>
         <Context {...session} />
       </td>

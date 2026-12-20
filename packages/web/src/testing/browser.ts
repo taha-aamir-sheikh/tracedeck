@@ -14,7 +14,7 @@ export interface Dashboard {
   readonly home: string;
   readonly logs: string;
   /** Opens a path and waits until it has loaded. */
-  readonly open: (path: string, heading: string) => Promise<void>;
+  readonly open: (path: string, heading: string | RegExp) => Promise<void>;
 }
 
 /**
