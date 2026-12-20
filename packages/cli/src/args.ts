@@ -17,6 +17,18 @@ export interface ServeOptions {
   readonly open: boolean;
 }
 
+export interface ExportOptions {
+  readonly command: "export";
+  readonly format: "csv" | "json";
+  /** Usage per day instead of sessions. */
+  readonly daily: boolean;
+  readonly days: number;
+  readonly project: string | null;
+  readonly hideNames: boolean;
+  /** A new file to write to, or null for the terminal. */
+  readonly out: string | null;
+}
+
 const DEFAULT_DAYS: Readonly<Record<Command, number>> = {
   summary: 30,
   sessions: 7,
@@ -32,6 +44,8 @@ Commands:
   summary    Totals, pace, limits reached and waste signals (last 30 days)
   sessions   One line per session (last 7 days)
   windows    Usage in each 5-hour window (last 7 days)
+  export     Sessions, or usage per day, as CSV or JSON (last 30 days)
+  statusline One line for Claude Code's status line
 
 Options for the live page:
   --port <n>        Use this port (default ${DEFAULT_PORT})
@@ -41,6 +55,17 @@ Options for commands:
   --days <n>        Show the last n days
   --project <name>  Show only projects whose name contains this text
   --json            Print JSON
+
+Options for export:
+  --format <f>      csv or json
+  --days <n>        Export the last n days
+  --project <name>  Export only projects whose name contains this text
+  --daily           Export usage per day instead of sessions
+  --hide-names      Replace names of projects, folders and people
+  --out <file>      Write to a new file instead of the terminal
+
+Options for statusline:
+  --setup           Show how to add it to Claude Code
 
   --help            Show this help`;
 
@@ -57,10 +82,33 @@ function wholeNumber(
   return value;
 }
 
+function exportOptions(values: {
+  readonly format?: string | undefined;
+  readonly daily?: boolean | undefined;
+  readonly days?: string | undefined;
+  readonly project?: string | undefined;
+  readonly "hide-names"?: boolean | undefined;
+  readonly out?: string | undefined;
+}): ExportOptions {
+  const { format, daily, days, project, "hide-names": hide, out } = values;
+  if (format !== "csv" && format !== "json")
+    throw new Error("export needs --format csv or --format json.");
+  if (out === "") throw new Error("--out needs a file name.");
+  return {
+    command: "export",
+    format,
+    daily: daily ?? false,
+    days: wholeNumber("--days", days, 30, 1, MAX_DAYS),
+    project: project ?? null,
+    hideNames: hide ?? false,
+    out: out ?? null,
+  };
+}
+
 /** Returns null when help is wanted, and throws an Error with a readable message. */
 export function readOptions(
   args: readonly string[],
-): ReportOptions | ServeOptions | null {
+): ReportOptions | ServeOptions | ExportOptions | null {
   const { values, positionals } = parseArgs({
     args: [...args],
     allowPositionals: true,
@@ -70,12 +118,21 @@ export function readOptions(
       json: { type: "boolean" },
       port: { type: "string" },
       "no-open": { type: "boolean" },
+      format: { type: "string" },
+      daily: { type: "boolean" },
+      "hide-names": { type: "boolean" },
+      out: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
   const { days, project, json, port, "no-open": noOpen } = values;
   if (values.help) return null;
   const [name, ...extra] = positionals;
+  const { format, daily, "hide-names": hideNames, out } = values;
+  if (name !== "export" && (format ?? daily ?? hideNames ?? out) !== undefined)
+    throw new Error(
+      "--format, --daily, --hide-names and --out work only with export.",
+    );
   if (name === undefined) {
     if ((days ?? project ?? json) !== undefined)
       throw new Error("--days, --project and --json need a command.");
@@ -86,10 +143,15 @@ export function readOptions(
     };
   }
   const command = COMMANDS.find((known) => known === name);
-  if (!command) throw new Error(`Unknown command "${name}".`);
+  if (!command && name !== "export")
+    throw new Error(`Unknown command "${name}".`);
   if (extra.length > 0) throw new Error(`Unexpected "${extra.join(" ")}".`);
   if ((port ?? noOpen) !== undefined)
     throw new Error("--port and --no-open work only without a command.");
+  if (!command) {
+    if (json !== undefined) throw new Error("Use --format json with export.");
+    return exportOptions(values);
+  }
   return {
     command,
     days: wholeNumber("--days", days, DEFAULT_DAYS[command], 1, MAX_DAYS),
