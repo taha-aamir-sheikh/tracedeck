@@ -49,16 +49,24 @@ export const isOwnWrite = (
   headers.origin !== undefined &&
   sameToken(headers[CSRF_HEADER]?.toString() ?? null, csrfToken);
 
-/** Stops other websites, including ones that point their own name at 127.0.0.1. */
+/**
+ * Stops other websites, including ones that point their own name at 127.0.0.1. Only the
+ * page that a sign-in link opens may come from elsewhere, because the link is in a file.
+ */
 export function isFromThisServer(
   { headers }: IncomingMessage,
   port: number,
+  isSigningIn: boolean,
 ): boolean {
   const { host, origin } = headers;
   const known = host === `127.0.0.1:${port}` || host === `localhost:${port}`;
   // Pages on other ports of this computer count as the same site, so cookies do not stop them.
   const site = headers["sec-fetch-site"];
-  const isOwn = site === undefined || site === "same-origin" || site === "none";
+  const isOwn =
+    site === undefined ||
+    site === "same-origin" ||
+    site === "none" ||
+    (isSigningIn && headers["sec-fetch-dest"] === "document");
   return (
     known && isOwn && (origin === undefined || origin === `http://${host}`)
   );

@@ -19,15 +19,33 @@ const SHORT = 16;
 const keyBody = (key: string): string =>
   key.replace(/-----[^-]*-----|\\[nr]|\s/g, "");
 
+const print = (value: string): string =>
+  createHash("sha256").update(value).digest("hex").slice(0, 12);
+
 function masked(type: string, secret: string): Omit<MaskedSecret, "count"> {
   const value = type === "private-key" ? keyBody(secret) : secret;
   if (value.length < SHORT) return { type, preview: DOTS, print: "" };
   return {
     type,
     preview: value.slice(0, 4) + DOTS + value.slice(-2),
-    print: createHash("sha256").update(value).digest("hex").slice(0, 12),
+    print: print(value),
   };
 }
+
+/** Keys that the documentation of AWS and jwt.io prints for everyone, and many tests copy. */
+const EXAMPLES = new Set(
+  [
+    "AKIAIOSFODNN7EXAMPLE",
+    "AKIAI44QH8DHBEXAMPLE",
+    "ASIAIOSFODNN7EXAMPLE",
+    "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    "je7MtGbClwBF/2Zp9Utk/h3yCo8nvbEXAMPLEKEY",
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
+  ].map(print),
+);
+
+export const isExample = (secret: Pick<MaskedSecret, "print">): boolean =>
+  EXAMPLES.has(secret.print);
 
 export const secretKey = ({
   type,

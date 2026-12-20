@@ -11,7 +11,7 @@ import { count } from "./format.js";
 
 export interface ReportInput extends ReportQuery {
   readonly options: ReportOptions;
-  readonly plan: Plan;
+  readonly plan: Plan | null;
 }
 
 export interface Report {
@@ -25,13 +25,13 @@ export function heading({ options, plan }: ReportInput): string[] {
     project === null ? "all projects" : `projects matching "${project}"`;
   return [
     plainLine(
-      `TraceDeck ${command} | last ${days} days | ${scope} | plan: ${plan}`,
+      `TraceDeck ${command} | last ${days} days | ${scope} | plan: ${plan ?? "not chosen"}`,
     ),
     COVERAGE,
   ];
 }
 
-export const valueLabel = (plan: Plan): string =>
+export const valueLabel = (plan: Plan | null): string =>
   plan === "api" ? "API cost" : "API-equivalent value";
 
 export function valueNotes({ unpricedCalls }: Usage): string[] {

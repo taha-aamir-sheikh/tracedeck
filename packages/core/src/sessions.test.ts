@@ -3,12 +3,14 @@ import {
   HOUR,
   MINUTE,
   MONDAY,
+  OVERNIGHT,
   promptRow,
   replyRow,
   summaryOf,
 } from "./fixtures.js";
 import { buildSessions, sessionsSince } from "./sessions.js";
-import { emptySummary } from "./summary.js";
+import { activeUntil } from "./spans.js";
+import { emptySummary, summarize } from "./summary.js";
 
 const noRepo = (): null => null;
 const at = (cwd: string) => ({ cwd });
@@ -128,6 +130,40 @@ describe("sessions", () => {
     expect(sessions.flatMap((session) => session.prompts)).toHaveLength(1);
   });
 
+  test("a night counts as a break, and parallel subagents count once", async () => {
+    const morning = MONDAY + 10 * HOUR;
+    const files = await Promise.all(
+      Object.entries(OVERNIGHT.logs(morning, "/work/shop")).map(
+        async ([name, log]) =>
+          (
+            await summarize(emptySummary(OVERNIGHT.id, "-work-shop", name), [
+              log,
+            ])
+          ).summary,
+      ),
+    );
+    const sessions = buildSessions(files, noRepo);
+    expect(sessions).toMatchObject([
+      {
+        activeMs: OVERNIGHT.totalMs,
+        totalActiveMs: OVERNIGHT.totalMs,
+        partial: false,
+      },
+    ]);
+    expect(sessionsSince(sessions, MONDAY)).toMatchObject([
+      {
+        activeMs: OVERNIGHT.periodMs,
+        totalActiveMs: OVERNIGHT.totalMs,
+        partial: true,
+      },
+    ]);
+    const spans = sessions[0]?.spans ?? [];
+    const last = activeUntil(spans, morning + 13 * MINUTE);
+    expect(last).toBe(OVERNIGHT.totalMs);
+    expect(activeUntil(spans, morning)).toBe(20 * MINUTE);
+    expect(activeUntil(spans, 0)).toBe(0);
+  });
+
   test("leaves out logs without any dated row", () => {
     expect(
       buildSessions([emptySummary("s1", "-work", "-work/s1.jsonl")], noRepo),
@@ -145,6 +181,7 @@ describe("sessions", () => {
     const [recent] = sessionsSince(sessions, MONDAY + HOUR);
     expect(recent).toMatchObject({
       startedAt: MONDAY + 2 * HOUR,
+      partial: true,
       prompts: [],
       tokens: { output: 20 },
     });

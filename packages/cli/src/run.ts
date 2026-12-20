@@ -4,9 +4,10 @@ import { HELP, readOptions, type Command } from "./args.js";
 import { exportData } from "./exportData.js";
 import { safeJson } from "./format.js";
 import type { Report, ReportInput } from "./report.js";
-import { serve } from "./serve.js";
+import { openAgain, serve } from "./serve.js";
 import { sessionsReport } from "./sessionsReport.js";
 import { summaryReport } from "./summaryReport.js";
+import { VERSION } from "./version.js";
 import { windowsReport } from "./windowsReport.js";
 
 export interface Environment {
@@ -18,8 +19,8 @@ export interface Environment {
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
   readonly showProgress: boolean;
-  /** Returns whether the browser could be started. */
-  readonly openBrowser: (url: string) => Promise<boolean>;
+  /** Opens a private link file and returns whether the browser could be started. */
+  readonly openBrowser: (file: string) => Promise<boolean>;
   /** Resolves when the user asks the program to stop. */
   readonly stopped: () => Promise<void>;
 }
@@ -63,10 +64,11 @@ export async function run(
     warn('Run "tracedeck --help" to see the commands.');
     return 2;
   }
-  if (!options) {
-    env.out(HELP);
+  if (options === "help" || options === "version") {
+    env.out(options === "help" ? HELP : VERSION);
     return 0;
   }
+  if (options.command === "open") return openAgain(options, env);
 
   const onProgress = env.showProgress ? progressLine(env.err) : () => undefined;
   const { home, claudeFolder } = env;
@@ -82,10 +84,7 @@ export async function run(
     warn(
       `Skipped ${store.unreadable} log files or folders that could not be read.`,
     );
-  if (options.command === "serve") {
-    await serve(options, store, env);
-    return 0;
-  }
+  if (options.command === "serve") return serve(options, store, env);
 
   const { plan } = store;
   const { days } = options;

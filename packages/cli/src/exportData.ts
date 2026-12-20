@@ -46,7 +46,11 @@ async function rowsOf(
 ): Promise<ExportRow[]> {
   if (daily) return dailyRows(dailyData(query));
   const prompts = promptReader(store);
-  const { sessions } = await listSessions(query, { prompts, now: query.now });
+  const { sessions } = await listSessions(query, {
+    prompts,
+    now: query.now,
+    store,
+  });
   return sessionRows(sessions, hideNames ? maskOf(query) : undefined);
 }
 

@@ -295,7 +295,8 @@ export async function findPrompt(
     const row = readRow(bytes);
     if (!row || row === "other" || row.id !== id) continue;
     const text = typedTexts(row)?.join(" ") ?? "";
-    return as === "title" ? titleOf(text) : oneLine(text, MAX_TITLE);
+    // A prompt that is only a picture has no words.
+    return (as === "title" ? titleOf(text) : oneLine(text, MAX_TITLE)) || null;
   }
   return null;
 }

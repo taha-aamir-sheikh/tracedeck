@@ -12,7 +12,11 @@ export interface SessionData {
   readonly cwd: string | null;
   readonly startedAt: string;
   readonly endedAt: string;
+  /** Active time in the chosen period, like every other number here. */
   readonly activeMs: number;
+  readonly totalActiveMs: number;
+  /** Whether the session began before the chosen period. */
+  readonly partial: boolean;
   readonly models: readonly string[];
   readonly prompts: readonly { readonly at: string; readonly words: number }[];
   readonly toolCalls: number;
@@ -29,7 +33,7 @@ export interface SessionData {
 
 export interface SessionsData {
   readonly coverage: string;
-  readonly plan: string;
+  readonly plan: string | null;
   /** Newest first. */
   readonly sessions: readonly SessionData[];
 }
@@ -42,6 +46,8 @@ export const sessionData = (session: Session): SessionData => ({
   startedAt: iso(session.startedAt),
   endedAt: iso(session.endedAt),
   activeMs: session.activeMs,
+  totalActiveMs: session.totalActiveMs,
+  partial: session.partial,
   models: session.models,
   prompts: session.prompts.map(({ at, words }) => ({ at: iso(at), words })),
   toolCalls: session.toolCalls,

@@ -24,7 +24,7 @@ export function windowForecast(
   window: UsageWindow,
   calls: readonly Call[],
   limits: readonly LimitHit[],
-  plan: string,
+  plan: string | null,
   now: number,
 ): WindowForecast {
   const events = limitEvents(limits, calls);

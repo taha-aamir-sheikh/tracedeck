@@ -18,6 +18,7 @@ import {
   type ReportQuery,
   type SecretFinding,
   type SecretPlace,
+  type Session,
   type SessionData,
 } from "@tracedeck/core";
 import type { Config } from "./config.js";
@@ -41,18 +42,22 @@ export interface ApiSource {
 export interface SessionRow extends SessionData {
   /** The first sentence of the first prompt. */
   readonly title: string | null;
+  /** Its place among all sessions, oldest first. */
+  readonly number: number;
   readonly running: boolean;
 }
 
 export interface SessionList {
   readonly coverage: string;
-  readonly plan: string;
+  readonly plan: string | null;
   /** Newest first. */
   readonly sessions: readonly SessionRow[];
 }
 
 export interface SessionReplay extends SessionRow {
   readonly steps: readonly ReplayStep[];
+  /** When the session was active, to show a step's time without the breaks before it. */
+  readonly spans: Session["spans"];
   /** Larger than the number of `steps` if those are only the first ones. */
   readonly totalSteps: number;
 }
@@ -83,21 +88,26 @@ const MAX_DAYS = 3650;
 const FIRST_STEPS = 200;
 const SESSION_PATH = /^\/api\/sessions\/([^/]+)$/;
 
+type RowSource = Pick<ApiSource, "prompts" | "now"> & {
+  readonly store: Pick<LogStore, "sessions">;
+};
+
 async function rowOf(
-  { prompts, now }: Pick<ApiSource, "prompts" | "now">,
+  { prompts, now, store }: RowSource,
   session: SessionData,
 ): Promise<SessionRow> {
   const title = await prompts.title(session.id);
   return {
     ...session,
     title,
+    number: store.sessions.findIndex(({ id }) => id === session.id) + 1,
     running: isRunning(Date.parse(session.endedAt), now),
   };
 }
 
 export async function listSessions(
   query: ReportQuery,
-  source: Pick<ApiSource, "prompts" | "now">,
+  source: RowSource,
   search = "",
 ): Promise<SessionList> {
   const data = sessionsData(query);
@@ -168,6 +178,7 @@ async function readSession(
   );
   return {
     ...(await rowOf(source, sessionData(session))),
+    spans: session.spans,
     steps,
     totalSteps: last === Infinity ? steps.length : total,
   };

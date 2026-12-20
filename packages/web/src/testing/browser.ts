@@ -80,7 +80,7 @@ export function setUpDashboard(
       });
     });
     page.setDefaultTimeout(5000);
-    await page.goto(server.signInUrl);
+    await page.goto(server.newSignInUrl());
     await page.getByText(/resets \d+:\d\d pm/).waitFor();
     await page.getByRole("cell", { name: "Running" }).first().waitFor();
   });

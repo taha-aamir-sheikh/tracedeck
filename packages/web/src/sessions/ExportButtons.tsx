@@ -61,7 +61,11 @@ export function ExportButtons({ sessions, filter }: ExportButtonsProps) {
           key={format}
           type="button"
           onClick={() => {
-            download("sessions", format, sessionRows(sessions, names));
+            download(
+              "sessions",
+              format,
+              sessionRows(sessions, names.hidden ? names : undefined),
+            );
           }}
         >
           Export {format.toUpperCase()}

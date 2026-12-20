@@ -25,8 +25,10 @@ const DRIVE = String.raw`(?:[a-z]:|[\\/](?:mnt[\\/])?[a-z](?=[\\/]))`;
 const WORD_START = String.raw`(?:(?<![\p{L}\p{N}])|(?<=\\[nrt]))`;
 const WORD_END = String.raw`(?![\p{L}\p{N}])`;
 const LINK = String.raw`[a-z][a-z+.-]{0,20}:\/\/[^\s"'\x60<>]+`;
+/** User names on Windows often have a space, also when no project tells which ones they are. */
+const WINDOWS_HOME = String.raw`${DRIVE}${SLASH}users${SLASH}[^\\/:*?"<>|\r\n]{1,60}(?=[\\/])`;
 /** Titles already show long paths as "…/src/cart.ts". */
-const OTHER_PATH = String.raw`(?<![\p{L}\p{N}_.:\\/])…?(?:(?:~|[a-z]:)(?:${SLASH}${PART})+|(?:${SLASH}${PART}){2,})`;
+const OTHER_PATH = String.raw`(?<![\p{L}\p{N}_.:\\/])…?(?:(?:~|${WINDOWS_HOME}|[a-z]:)(?:${SLASH}${PART})+|(?:${SLASH}${PART}){2,})`;
 
 /** As it is, or as `showHidden` writes it. */
 const HIDDEN_IN_WORD =

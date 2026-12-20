@@ -28,7 +28,12 @@ interface SessionParts {
 export interface Session extends SessionParts {
   readonly startedAt: number;
   readonly endedAt: number;
+  /** The one measure of duration: breaks over `IDLE_MS` and parallel subagents add nothing. */
   readonly activeMs: number;
+  /** Active time of the whole session, also if this is only the part since some moment. */
+  readonly totalActiveMs: number;
+  /** Whether the session began before the part that this holds. */
+  readonly partial: boolean;
   readonly models: readonly string[];
   readonly toolCalls: number;
   readonly tokens: Tokens;
@@ -36,15 +41,21 @@ export interface Session extends SessionParts {
 }
 
 /** A log without a single dated row has no activity to show, so it gives null. */
-function toSession(parts: SessionParts): Session | null {
+function toSession(
+  parts: SessionParts,
+  whole?: Pick<Session, "activeMs" | "startedAt">,
+): Session | null {
   const first = parts.spans[0];
   const last = parts.spans.at(-1);
   if (!first || !last) return null;
+  const activeMs = spanTotal(parts.spans);
   return {
     ...parts,
     startedAt: first[0],
     endedAt: last[1],
-    activeMs: spanTotal(parts.spans),
+    activeMs,
+    totalActiveMs: whole?.activeMs ?? activeMs,
+    partial: whole !== undefined && whole.startedAt < first[0],
     models: [...new Set(parts.calls.map((call) => call.model))],
     toolCalls: parts.calls.reduce((total, call) => total + call.toolCalls, 0),
     tokens: parts.calls.reduce(
@@ -180,17 +191,20 @@ export function sessionsSince(
     items: readonly T[],
   ): T[] => items.filter((item) => item.at >= since);
   return sessions.flatMap((session) => {
-    const trimmed = toSession({
-      ...session,
-      spans: session.spans.flatMap(([start, end]): Span[] =>
-        end < since ? [] : [[Math.max(start, since), end]],
-      ),
-      calls: recent(session.calls),
-      prompts: recent(session.prompts),
-      errors: recent(session.errors),
-      limits: recent(session.limits),
-      secrets: recent(session.secrets),
-    });
+    const trimmed = toSession(
+      {
+        ...session,
+        spans: session.spans.flatMap(([start, end]): Span[] =>
+          end < since ? [] : [[Math.max(start, since), end]],
+        ),
+        calls: recent(session.calls),
+        prompts: recent(session.prompts),
+        errors: recent(session.errors),
+        limits: recent(session.limits),
+        secrets: recent(session.secrets),
+      },
+      session,
+    );
     return trimmed ?? [];
   });
 }

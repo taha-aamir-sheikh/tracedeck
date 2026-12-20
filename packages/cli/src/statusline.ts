@@ -40,6 +40,22 @@ function clock(at: number): string {
   return `${hours % 12 || 12}:${minutes} ${hours < 12 ? "am" : "pm"}`;
 }
 
+/** The same active time as on the page, if a running TraceDeck saved it a moment ago. */
+function activeOf(input: Json, saved: Json, now: number): string | null {
+  const id = input["session_id"];
+  const { savedAt, activeMs } = saved as Partial<SavedStatus>;
+  const at = asNumber(savedAt);
+  const all = asRecord(activeMs);
+  if (at === null || now - at >= FRESH_MS) return null;
+  if (typeof id !== "string" || !Object.hasOwn(all, id)) return null;
+  const ms = asNumber(all[id]);
+  if (ms === null) return null;
+  const minutes = Math.floor(ms / 60_000);
+  return minutes < 60
+    ? `active ${minutes}m`
+    : `active ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
 interface Window {
   readonly label: string;
   readonly end: number | null;
@@ -75,7 +91,8 @@ export function statusLine(
   now: number,
 ): string {
   const input = asRecord(parse(inputText));
-  const window = windowOf(input, asRecord(parse(savedText)), now);
+  const saved = asRecord(parse(savedText));
+  const window = windowOf(input, saved, now);
   const context = asNumber(
     asRecord(input["context_window"])["used_percentage"],
   );
@@ -85,6 +102,7 @@ export function statusLine(
     window && `window ${window.label}`,
     window?.end && `resets ${clock(window.end)}`,
     context !== null && `ctx ${Math.round(context)}%`,
+    activeOf(input, saved, now),
     value !== null && `≈$${value.toFixed(2)}`,
   ]
     .filter(Boolean)

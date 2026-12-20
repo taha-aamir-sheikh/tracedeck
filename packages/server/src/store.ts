@@ -29,6 +29,7 @@ export interface SessionLog {
 }
 
 const SAVE_EVERY_MS = 60_000;
+const DAY_MS = 86_400_000;
 
 export const projectsFolder = (home: string, claudeFolder?: string): string =>
   join(
@@ -91,7 +92,7 @@ export class LogStore {
     return this.#config;
   }
 
-  get plan(): Plan {
+  get plan(): Plan | null {
     return this.#config.plan;
   }
 
@@ -150,14 +151,22 @@ export class LogStore {
         timeZone: "UTC",
       }),
     );
-    const status: SavedStatus | null =
+    const window =
       openWindow && fiveHour.usualUsd !== null
         ? {
-            savedAt: now,
             windowEnd: Date.parse(openWindow.end),
             windowShare: openWindow.usedUsd / fiveHour.usualUsd,
           }
-        : null;
+        : {};
+    const status: SavedStatus = {
+      ...window,
+      savedAt: now,
+      activeMs: Object.fromEntries(
+        this.#sessions
+          .filter(({ endedAt }) => endedAt >= now - DAY_MS)
+          .map(({ id, activeMs }) => [id, activeMs]),
+      ),
+    };
     await writePrivateFile(this.#statusPath, JSON.stringify(status));
   }
 }

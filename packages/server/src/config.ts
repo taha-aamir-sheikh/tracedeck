@@ -16,12 +16,13 @@ export interface Alerts {
 }
 
 export interface Config {
-  readonly plan: Plan;
+  /** Null until the user has chosen one. */
+  readonly plan: Plan | null;
   readonly alerts: Alerts;
 }
 
 export const DEFAULT_CONFIG: Config = {
-  plan: "pro",
+  plan: null,
   alerts: {
     limitOn: true,
     limitPercent: 80,
@@ -65,7 +66,8 @@ export function parseConfig(value: unknown): Config | null {
   if (!isRecord(value) || !hasExactly(value, ["plan", "alerts"])) return null;
   const plan = parsePlan(value["plan"]);
   const alerts = parseAlerts(value["alerts"]);
-  return plan && alerts ? { plan, alerts } : null;
+  const isPlanValid = plan !== null || value["plan"] === null;
+  return isPlanValid && alerts ? { plan, alerts } : null;
 }
 
 export const parseJson = (text: string): unknown => {
@@ -101,15 +103,15 @@ export async function loadConfig(
   const found = isRecord(file) ? file : {};
   const plan = parsePlan(found["plan"]);
   const alerts = parseAlerts(found["alerts"]);
-  if (!plan)
+  if (!plan && found["plan"] !== null)
     warn(
-      `${path} must set "plan" to ${PLANS.join(", ")}. Using "${DEFAULT_CONFIG.plan}".`,
+      `${path} must set "plan" to ${PLANS.join(", ")}. Using none until you choose one.`,
     );
   // Files from before alerts existed have none, which is fine.
   if (!alerts && found["alerts"] !== undefined)
     warn(`The alerts in ${path} are not valid. Using the usual ones.`);
   return {
-    plan: plan ?? DEFAULT_CONFIG.plan,
+    plan,
     alerts: alerts ?? DEFAULT_CONFIG.alerts,
   };
 }

@@ -99,6 +99,7 @@ describe("secretsData", () => {
       {
         type: "aws-key",
         preview: "AKIA••••••••Q7",
+        example: false,
         count: 5,
         sessions: 1,
         firstSeen: new Date(MONDAY + 2).toISOString(),

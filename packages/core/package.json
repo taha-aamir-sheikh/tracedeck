@@ -1,6 +1,6 @@
 {
   "name": "@tracedeck/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -31,6 +31,10 @@
     "./export": {
       "types": "./dist/exportRows.d.ts",
       "default": "./dist/exportRows.js"
+    },
+    "./spans": {
+      "types": "./dist/spans.d.ts",
+      "default": "./dist/spans.js"
     }
   }
 }

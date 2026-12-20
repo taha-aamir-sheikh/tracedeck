@@ -1,5 +1,5 @@
 import { iso, type ReportQuery } from "./reportQuery.js";
-import { secretKey } from "./secrets.js";
+import { isExample, secretKey } from "./secrets.js";
 import type { Session } from "./sessions.js";
 import type { HiddenSecret } from "./summary.js";
 import { stepNumbers } from "./stepIndex.js";
@@ -17,6 +17,8 @@ export interface SecretPlace {
 export interface SecretFinding {
   readonly type: string;
   readonly preview: string;
+  /** A fake key from public documentation, which opens nothing. */
+  readonly example: boolean;
   readonly count: number;
   readonly sessions: number;
   readonly firstSeen: string;
@@ -92,6 +94,7 @@ function findingOf(sightings: readonly Sighting[]): SecretFinding[] {
     {
       type: first.type,
       preview: first.preview,
+      example: isExample(first),
       count: sum(unique),
       sessions: new Set(byTime.map(({ place }) => place.sessionId)).size,
       firstSeen: iso(first.at),

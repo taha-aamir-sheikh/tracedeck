@@ -18,6 +18,9 @@ const SESSION: NamedSession = {
   startedAt: "2026-01-05T09:00:00.000Z",
   endedAt: "2026-01-05T10:00:00.000Z",
   activeMs: 3_600_000,
+  totalActiveMs: 7_200_000,
+  partial: true,
+  number: 14,
   models: ["claude-opus-5-5"],
   prompts: [{ at: "2026-01-05T09:00:00.000Z", words: 4 }],
   toolCalls: 3,
@@ -67,7 +70,8 @@ describe("rows", () => {
         project: "storefront",
         started: "2026-01-05T09:00:00.000Z",
         ended: "2026-01-05T10:00:00.000Z",
-        active_minutes: 60,
+        active_in_period: 60,
+        active_total: 120,
         models: "claude-opus-5-5",
         prompts: 1,
         tool_calls: 3,
@@ -87,8 +91,14 @@ describe("rows", () => {
       { project: "storefront", folder: "/home/robin/acme/storefront" },
     ]);
     const csv = toCsv(sessionRows([SESSION], mask));
-    expect(csv).toContain("Project A");
+    expect(csv).toContain("session-1,Session 14,Project A,");
     expect(csv).not.toMatch(/storefront|robin|acme/i);
+  });
+
+  test("a session without a title gets a name", () => {
+    const startedAt = new Date(2025, 11, 5, 12).toISOString();
+    const [row] = sessionRows([{ ...SESSION, title: null, startedAt }]);
+    expect(row?.["title"]).toBe("Untitled session · Dec 5");
   });
 
   test("a day has its usage", () => {

@@ -6,7 +6,10 @@ const HOUR = 3_600_000;
 type OpenWindow = NonNullable<SummaryData["fiveHourWindow"]>;
 
 /** One sentence that says whether the 5-hour limit is a problem right now. */
-export function headline({ end, forecast }: OpenWindow, plan: string): string {
+export function headline(
+  { end, forecast }: OpenWindow,
+  plan: string | null,
+): string {
   const { limitReachedAt, projectedLimitAt, usualLimitUsd, usage } = forecast;
   if (limitReachedAt !== null)
     return `Limit reached at ${clock(limitReachedAt)}, resets at ${clock(end)}`;

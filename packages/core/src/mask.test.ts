@@ -71,6 +71,17 @@ test("finds a user name with a space", () => {
   expect(mask("kimroe99@example.com")).toBe("[user]99@example.com");
 });
 
+test("hides a user name with a space that no project folder tells", () => {
+  for (const home of [
+    "C:\\Users\\Ann Lee",
+    "/c/Users/Ann Lee",
+    "D:/Users/Ann Lee",
+  ])
+    expect(text(`open ${home}/tools/run.ts`, "storefront")).toBe(
+      "open …/run.ts",
+    );
+});
+
 test("stays fast on long text", () => {
   const started = performance.now();
   for (const piece of ["/", "a/", "\\", "/home/robin ", "robi", "x:", "-"])

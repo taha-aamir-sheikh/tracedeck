@@ -101,6 +101,7 @@ export const summary = (more: Partial<SummaryData> = {}): SummaryData => ({
 export const session = (more: Partial<SessionRow> = {}): SessionRow => ({
   id: "session-1",
   title: "Fix the cart total in storefront",
+  number: 1,
   running: false,
   project: "storefront",
   repoRoot: null,
@@ -108,6 +109,8 @@ export const session = (more: Partial<SessionRow> = {}): SessionRow => ({
   startedAt: "2026-01-13T09:05:00.000Z",
   endedAt: "2026-01-13T10:05:00.000Z",
   activeMs: 3_600_000,
+  totalActiveMs: 3_600_000,
+  partial: false,
   models: ["claude-opus-5-5"],
   prompts: [{ at: "2026-01-13T09:05:00.000Z", words: 5 }],
   toolCalls: 4,
@@ -138,6 +141,12 @@ export const step = (more: Partial<ReplayStep> = {}): ReplayStep => ({
 
 export const replay = (more: Partial<SessionReplay> = {}): SessionReplay => ({
   ...session(),
+  spans: [
+    [
+      Date.parse("2026-01-13T09:05:00.000Z"),
+      Date.parse("2026-01-13T10:05:00.000Z"),
+    ],
+  ],
   steps: [step({ title: "Fix the cart", text: "Fix the cart" })],
   totalSteps: more.steps?.length ?? 1,
   ...more,
@@ -147,6 +156,7 @@ export const running = (
   more: Partial<RunningSession> = {},
 ): RunningSession => ({
   id: "session-9",
+  number: 9,
   project: "storefront",
   task: "Rename the basket in src/basket.ts",
   contextTokens: 420_000,
@@ -198,6 +208,7 @@ export const config = (more: Partial<ConfigReply> = {}): ConfigReply => ({
 export const secret = (more: Partial<SecretReport> = {}): SecretReport => ({
   type: "aws-key",
   preview: "AKIA••••••••Q7",
+  example: false,
   count: 3,
   sessions: 2,
   firstSeen: "2026-01-10T09:00:00.000Z",

@@ -27,7 +27,8 @@ export function percent(share: number): string {
 }
 
 export function duration(ms: number): string {
-  const minutes = Math.round(ms / 60_000);
+  // Never more than the clock of a replay shows.
+  const minutes = Math.floor(ms / 60_000);
   if (minutes < 1) return "<1m";
   return minutes < 60
     ? `${minutes}m`
