@@ -12,7 +12,7 @@ TraceDeck runs 100% locally, only reads your Claude Code data, and sends nothing
 
 Its own settings and cache stay in `~/.tracedeck`. The cache holds totals, times, file paths and, for each secret found, a masked preview with a short fingerprint. It holds no prompt text, code or full secrets. The only file a page can change is `~/.tracedeck/config.json`, which holds your plan and alerts.
 
-The live page is served on `127.0.0.1` only and needs a random token that changes on every start. Anything that looks like a password, key or token in your logs is replaced with `[hidden:<type>]` before it is shown. This catches common formats, not every possible secret.
+The live page is served on `127.0.0.1` only and needs a random token that changes on every start. Anything that looks like a password, key or token in your logs is replaced with `[hidden:<type>]` before it is shown. This catches common formats, not every possible secret. [The threat model](docs/THREAT_MODEL.md) describes the defenses and what remains.
 
 ## Try it from source
 
@@ -25,6 +25,8 @@ node packages/cli/dist/main.js
 ```
 
 This opens the dashboard in your browser: the current 5-hour window, the value of your usage, running sessions and a searchable list of all sessions. Press `?` on the page for its keyboard shortcuts, and Ctrl+C in the terminal to stop it. Use `--port <n>` to choose the port (default 4317) and `--no-open` to get a private link file instead of a browser window.
+
+Each link signs in one browser, once. For a second browser, start again with `--no-open`: the file then always holds a fresh link. If you moved Claude Code's folder with `CLAUDE_CONFIG_DIR`, TraceDeck reads that one.
 
 Open a session to replay it step by step: prompts, edits as diffs, commands with their output, and errors with the step where the same command worked again. A link such as `/sessions/<id>#step-12` opens one step.
 
