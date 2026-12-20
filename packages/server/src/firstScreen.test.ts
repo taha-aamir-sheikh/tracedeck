@@ -1,8 +1,10 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { MONDAY, toLog, toolRow } from "@tracedeck/core/fixtures";
 import { expect, onTestFinished, test } from "vitest";
+import { urgentFirst } from "./firstScreen.js";
 import { readBytes } from "./logs.js";
 import { startHarness } from "./testing/harness.js";
 
@@ -23,21 +25,24 @@ test("the first screen of 13,000 steps comes in less than 1 second", async () =>
   expect(JSON.parse(body)).toMatchObject({ totalSteps: 13_000 });
 });
 
-test("the first screen of a replay is answered before everything asked after it", async () => {
-  const { get } = await startHarness(longLog(900));
-  const answered: string[] = [];
-  await Promise.all(
-    [
-      "/api/sessions/session-1?part=start",
-      "/api/summary",
-      "/api/config",
-      "/api/secrets",
-    ].map(async (path) => {
-      expect((await get(path)).status).toBe(200);
-      answered.push(path);
-    }),
-  );
-  expect(answered[0]).toContain("part=start");
+test("the first screen of a replay is ready before anything asked after it starts", async () => {
+  const inOrder = urgentFirst();
+  const done: string[] = [];
+  const task = (name: string, ms: number) => async () => {
+    done.push(`${name} starts`);
+    await setTimeout(ms);
+    done.push(`${name} ends`);
+  };
+  await Promise.all([
+    inOrder(true, task("first screen", 20)),
+    inOrder(false, task("summary", 0)),
+  ]);
+  expect(done).toEqual([
+    "first screen starts",
+    "first screen ends",
+    "summary starts",
+    "summary ends",
+  ]);
 });
 
 test("other answers still come when the first screen fails", async () => {

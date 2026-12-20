@@ -328,7 +328,7 @@ describe("other pages", () => {
     const learned = within(
       await screen.findByRole("region", { name: "Learned limits" }),
     );
-    expect(learned.getByText("≈ $40.00")).toBeTruthy();
+    expect(await learned.findByText("≈ $40.00")).toBeTruthy();
     expect(
       learned.getByText("median of 6 hits, from ≈ $31.00 to ≈ $52.00"),
     ).toBeTruthy();

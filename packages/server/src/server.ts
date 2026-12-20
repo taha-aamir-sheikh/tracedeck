@@ -6,6 +6,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import { BadRequest, CONFIG_PATH, isFirstScreen, readApi } from "./api.js";
+import { urgentFirst } from "./firstScreen.js";
 import { parseConfig, parseJson } from "./config.js";
 import {
   cookieName,
@@ -107,7 +108,7 @@ export async function startServer(
   const webFiles = loadWebFiles();
   const prompts = promptReader(store);
 
-  let firstScreen = Promise.resolve();
+  const inOrder = urgentFirst();
 
   /** The only thing this server ever writes for a page. */
   const writeConfig = async (
@@ -186,15 +187,9 @@ export async function startServer(
       csrf,
       gone: gone.signal,
     };
-    // A page asks for everything at once, and long calculations would hold up its first screen.
-    if (!isFirstScreen(params)) await firstScreen;
-    const reading = readApi(source, path, params);
-    if (isFirstScreen(params))
-      firstScreen = reading.then(
-        () => undefined,
-        () => undefined,
-      );
-    const data = await reading;
+    const data = await inOrder(isFirstScreen(params), () =>
+      readApi(source, path, params),
+    );
     if (data === null) sendText(response, 404, "Not found");
     else send(response, 200, "application/json", safeJson(data));
   };

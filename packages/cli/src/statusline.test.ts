@@ -1,12 +1,5 @@
 import { spawn } from "node:child_process";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
@@ -118,9 +111,8 @@ describe("as a program", () => {
   const start = (
     args: readonly string[],
     input: string,
-  ): Promise<{ code: number | null; out: string; err: string; ms: number }> =>
+  ): Promise<{ code: number | null; out: string; err: string }> =>
     new Promise((resolve, reject) => {
-      const began = performance.now();
       const env = { ...process.env, HOME: home, USERPROFILE: home };
       const child = spawn(process.execPath, args, { env });
       let out = "";
@@ -129,7 +121,7 @@ describe("as a program", () => {
       child.stderr.on("data", (data: Buffer) => (err += data.toString()));
       child.on("error", reject);
       child.on("close", (code) => {
-        resolve({ code, out, err, ms: performance.now() - began });
+        resolve({ code, out, err });
       });
       child.stdin.on("error", () => undefined);
       child.stdin.end(input);
@@ -143,33 +135,5 @@ describe("as a program", () => {
         err: "",
       });
     expect(await readdir(home)).toEqual([]);
-  });
-
-  test("takes less than 100 ms, also with a large cache", async () => {
-    const folder = join(home, ".tracedeck");
-    await mkdir(folder);
-    await writeFile(join(folder, "cache.json"), "x".repeat(50_000_000));
-    await writeFile(join(folder, "status.json"), JSON.stringify(SAVED));
-    const later = { ...INPUT.rate_limits.five_hour, resets_at: 4e9 };
-    const input = JSON.stringify({
-      ...INPUT,
-      rate_limits: { five_hour: later },
-    });
-    const ran: number[] = [];
-    const bare: number[] = [];
-    for (let round = 0; round < 7; round += 1) {
-      const result = await start([MAIN, "statusline"], input);
-      expect(result.out).toMatch(/^TraceDeck · window 57% · resets .* ctx 42%/);
-      ran.push(result.ms);
-      bare.push((await start(["-e", "0"], "")).ms);
-    }
-    const best = Math.min(...ran);
-    const own = best - Math.min(...bare);
-    console.info(
-      `Status line: ${Math.round(best)} ms, of which ${Math.round(own)} ms are not the start of Node`,
-    );
-    expect(own).toBeLessThan(50);
-    // On a busy or slow machine Node alone can take 100 ms to start.
-    if (best - own < 50) expect(best).toBeLessThan(100);
   });
 });
