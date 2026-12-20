@@ -1,10 +1,12 @@
 import { asCount, asRecord, asString, asTime, type Json } from "./json.js";
 import { EMPTY_CARRY, MAX_ROW_BYTES, splitRows } from "./lines.js";
+import { countSecrets } from "./redact.js";
 import {
   blocksOf,
   changedFile,
   readRow,
   replyTokens,
+  shownText,
   typedTexts,
   wasDenied,
   withoutTags,
@@ -45,6 +47,14 @@ export interface LimitHit {
   readonly resetsAt: number | null;
 }
 
+/** Secrets of one type that were found in one row. The secrets themselves are not kept. */
+export interface HiddenSecrets {
+  readonly id: string;
+  readonly at: number;
+  readonly type: string;
+  readonly count: number;
+}
+
 /** Everything kept from one log file. It is plain JSON and holds no prompt text or code. */
 export interface FileSummary {
   readonly sessionId: string;
@@ -55,6 +65,7 @@ export interface FileSummary {
   readonly prompts: readonly Prompt[];
   readonly errors: readonly SessionError[];
   readonly limits: readonly LimitHit[];
+  readonly secrets: readonly HiddenSecrets[];
   readonly filesTouched: readonly string[];
   /** Tool calls still waiting for a result, as [id, tool name]. */
   readonly openTools: readonly (readonly [id: string, tool: string])[];
@@ -74,6 +85,7 @@ export const emptySummary = (
   prompts: [],
   errors: [],
   limits: [],
+  secrets: [],
   filesTouched: [],
   openTools: [],
   streaks: [],
@@ -87,6 +99,7 @@ interface Draft {
   readonly prompts: Prompt[];
   readonly errors: SessionError[];
   readonly limits: LimitHit[];
+  readonly secrets: HiddenSecrets[];
   readonly filesTouched: Set<string>;
   readonly openTools: Map<string, string>;
   readonly streaks: Map<string, number>;
@@ -192,6 +205,8 @@ function addRow(draft: Draft, bytes: Uint8Array): void {
   addActivity(draft, row.at);
   const cwd = asString(row.json["cwd"]);
   if (cwd) draft.cwds.set(cwd, (draft.cwds.get(cwd) ?? 0) + 1);
+  for (const [type, count] of countSecrets(shownText(row)))
+    draft.secrets.push({ id: `${row.id}:${type}`, at: row.at, type, count });
   if (row.type === "assistant") addAssistantRow(draft, row);
   if (row.type === "user") addUserRow(draft, row);
 }
@@ -212,6 +227,7 @@ export async function summarize(
     prompts: [...previous.prompts],
     errors: [...previous.errors],
     limits: [...previous.limits],
+    secrets: [...previous.secrets],
     filesTouched: new Set(previous.filesTouched),
     openTools: new Map(previous.openTools),
     streaks: new Map(previous.streaks),
@@ -235,6 +251,7 @@ export async function summarize(
     prompts: draft.prompts,
     errors: draft.errors,
     limits: draft.limits,
+    secrets: draft.secrets,
     filesTouched: [...draft.filesTouched],
     openTools: [...draft.openTools],
     streaks: [...draft.streaks],

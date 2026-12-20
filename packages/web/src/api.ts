@@ -1,0 +1,85 @@
+import { useCallback, useEffect, useState } from "react";
+import { useLive } from "./live.js";
+
+export interface Loadable<T> {
+  readonly data: T | null;
+  readonly failed: boolean;
+  readonly reload: () => void;
+}
+
+export type Range = "today" | "7" | "30";
+
+export interface Filter {
+  readonly range: Range;
+  readonly project: string | null;
+}
+
+export function apiPath(
+  name: "summary" | "projects" | "sessions",
+  { range, project }: Filter,
+  search = "",
+): string {
+  const params = new URLSearchParams({ days: range });
+  if (project !== null) params.set("project", project);
+  if (search !== "") params.set("q", search);
+  return `/api/${name}?${params.toString()}`;
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path} gave ${response.status}`);
+  return (await response.json()) as T;
+}
+
+/** Loads an API path and loads it again on every change. Requests never overlap. */
+export function useApi<T>(path: string): Loadable<T> {
+  const { onChange } = useLive();
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<{
+    readonly path: string;
+    readonly data: T | null;
+    readonly failed: boolean;
+  }>({ path, data: null, failed: false });
+
+  useEffect(() => {
+    let active = true;
+    let loading = false;
+    let again = false;
+    const load = async (): Promise<void> => {
+      if (loading) {
+        again = true;
+        return;
+      }
+      loading = true;
+      try {
+        const data = await getJson<T>(path);
+        if (active) setState({ path, data, failed: false });
+      } catch {
+        // Numbers of this same path stay on screen. The live indicator shows the problem.
+        if (active)
+          setState((old) =>
+            old.path === path && old.data !== null
+              ? old
+              : { path, data: null, failed: true },
+          );
+      }
+      loading = false;
+      if (active && again) {
+        again = false;
+        void load();
+      }
+    };
+    void load();
+    const stop = onChange(() => void load());
+    return () => {
+      active = false;
+      stop();
+    };
+  }, [path, attempt, onChange]);
+
+  const reload = useCallback(() => {
+    setState((old) => ({ ...old, failed: false }));
+    setAttempt((count) => count + 1);
+  }, []);
+  return { data: state.data, failed: state.failed, reload };
+}

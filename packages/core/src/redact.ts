@@ -182,6 +182,21 @@ export function redact(text: string): string {
   return safe;
 }
 
+/** How many secrets of each type `redact` hides in a text. */
+export function countSecrets(text: string): Map<string, number> {
+  const safe = redact(text);
+  const counts = new Map<string, number>();
+  if (safe === text) return counts;
+  const add = (source: string, step: number): void => {
+    for (const [, type = ""] of source.matchAll(/\[hidden:([a-z-]+)\]/g))
+      counts.set(type, (counts.get(type) ?? 0) + step);
+  };
+  add(safe, 1);
+  // The text itself can mention these markers.
+  add(text, -1);
+  return new Map([...counts].filter(([, count]) => count > 0));
+}
+
 /** Redacts every string inside a JSON-like value. */
 export function redactDeep(value: unknown): unknown {
   if (typeof value === "string") return redact(value);

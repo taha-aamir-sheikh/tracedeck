@@ -4,7 +4,7 @@ import type { FileSummary } from "@tracedeck/core";
 import { writePrivateFile } from "./privateFile.js";
 
 /** Raise this whenever `FileSummary`, or the way it is filled in, changes. */
-export const CACHE_VERSION = 1;
+export const CACHE_VERSION = 2;
 
 export interface CacheEntry {
   readonly size: number;

@@ -1,0 +1,26 @@
+{
+  "name": "@tracedeck/web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "build": "tsc -p . && vite build --logLevel warn"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.3",
+    "@tracedeck/core": "workspace:*",
+    "@tracedeck/server": "workspace:*",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "axe-core": "4.14.1",
+    "playwright": "1.66.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.4.4"
+  }
+}

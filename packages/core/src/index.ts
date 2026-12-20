@@ -10,7 +10,7 @@ export {
   type ReportQuery,
 } from "./reportQuery.js";
 export { buildSessions, type Session } from "./sessions.js";
-export { sessionsData, type SessionsData } from "./sessionsData.js";
+export { sessionsData, type SessionData } from "./sessionsData.js";
 export {
   projectsData,
   summaryData,

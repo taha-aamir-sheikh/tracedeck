@@ -225,7 +225,9 @@ describe("cache", () => {
     expect((await sessions()).sessions[0]?.prompts).toMatchObject([
       { words: 3 },
     ]);
-    expect(await readFile(cachePath, "utf8")).not.toContain("secret");
+    expect(await readFile(cachePath, "utf8")).not.toMatch(
+      /secret prompt|prompt words/,
+    );
     expect((await readdir(dirname(cachePath))).sort()).toEqual([
       "cache.json",
       "config.json",

@@ -138,6 +138,7 @@ describe("redact speed", () => {
     "token='",
   ])("stays fast on hostile text made of %j", (piece) => {
     const text = piece.repeat(MB / piece.length);
-    expect(timed(text)).toBeLessThan(2000);
+    // Busy CI machines need up to 2 seconds. A pattern that backtracks would need minutes.
+    expect(timed(text)).toBeLessThan(4000);
   });
 });

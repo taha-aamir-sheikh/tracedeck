@@ -1,12 +1,14 @@
-import { asRecord, asRecords, asString, type Json } from "./json.js";
+import { asRecord, asString, type Json } from "./json.js";
 import { rowsIn } from "./lines.js";
 import { redact } from "./redact.js";
 import { iso } from "./reportQuery.js";
 import {
   blocksOf,
   changedFile,
+  LARGE_OUTPUT,
   readRow,
   replyTokens,
+  textOf,
   typedTexts,
   wasDenied,
   withoutTags,
@@ -44,7 +46,6 @@ const MAX_TITLE = 120;
 const MAX_PATH = 500;
 /** An input and an output of these sizes fit in one detail together. */
 const MAX_TOOL_INPUT = 990;
-const LARGE_OUTPUT = 1000;
 
 const READ_TOOLS = new Set(["Read", "Grep", "Glob", "LS", "NotebookRead"]);
 const COMMAND_TOOLS = new Set(["Bash", "PowerShell"]);
@@ -76,13 +77,6 @@ function firstString(record: Json, names: readonly string[]): string | null {
     if (value) return value;
   }
   return null;
-}
-
-function textOf(content: unknown): string {
-  if (typeof content === "string") return content;
-  return asRecords(content)
-    .flatMap((block) => asString(block["text"]) ?? [])
-    .join("\n");
 }
 
 function outputDetail(text: string): string {
