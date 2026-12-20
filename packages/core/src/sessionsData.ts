@@ -1,0 +1,58 @@
+import { usageOf } from "./pricing.js";
+import { COVERAGE, iso, type ReportQuery } from "./reportQuery.js";
+import type { Tokens } from "./tokens.js";
+import { wasteSignals, type WasteSignal } from "./waste.js";
+
+export interface SessionData {
+  readonly id: string;
+  readonly project: string;
+  readonly repoRoot: string | null;
+  readonly cwd: string | null;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly activeMs: number;
+  readonly models: readonly string[];
+  readonly prompts: readonly { readonly at: string; readonly words: number }[];
+  readonly toolCalls: number;
+  readonly filesTouched: readonly string[];
+  readonly errors: readonly {
+    readonly at: string;
+    readonly tool: string | null;
+  }[];
+  readonly tokens: Tokens;
+  readonly peakContextTokens: number;
+  readonly valueUsd: number;
+  readonly waste: readonly WasteSignal[];
+}
+
+export interface SessionsData {
+  readonly coverage: string;
+  readonly plan: string;
+  /** Newest first. */
+  readonly sessions: readonly SessionData[];
+}
+
+export const sessionsData = ({ plan, recent }: ReportQuery): SessionsData => ({
+  coverage: COVERAGE,
+  plan,
+  sessions: [...recent]
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .map((session) => ({
+      id: session.id,
+      project: session.project,
+      repoRoot: session.repoRoot,
+      cwd: session.cwd,
+      startedAt: iso(session.startedAt),
+      endedAt: iso(session.endedAt),
+      activeMs: session.activeMs,
+      models: session.models,
+      prompts: session.prompts.map(({ at, words }) => ({ at: iso(at), words })),
+      toolCalls: session.toolCalls,
+      filesTouched: session.filesTouched,
+      errors: session.errors.map(({ at, tool }) => ({ at: iso(at), tool })),
+      tokens: session.tokens,
+      peakContextTokens: session.peakContextTokens,
+      valueUsd: usageOf(session.calls).valueUsd,
+      waste: wasteSignals(session),
+    })),
+});

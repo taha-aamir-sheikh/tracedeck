@@ -35,6 +35,7 @@ describe("redact hides", () => {
     `TOKEN='${randomText(30)}`,
     `passwordHash: "$2b$10$${randomText(40)}"`,
     "password=hunter2",
+    `new Client("AQ.${randomText(50)}")`,
     `tool --api-key ${randomText(24)} --verbose`,
     `//registry.npmjs.org/:_authToken=${randomText(36)}`,
     `?page=1&access_token=${randomText(24)}`,

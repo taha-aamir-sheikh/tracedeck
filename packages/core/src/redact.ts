@@ -30,7 +30,10 @@ const SHAPES: readonly (readonly [type: string, pattern: RegExp])[] = [
     /xox[abceprs](?:\.xox[a-z])?-[A-Za-z0-9-]{10,}|xapp-\d-[A-Za-z0-9-]{10,}|hooks\.slack\.com\/[a-z]+\/[\w/-]{20,}/g,
   ],
   ["npm-token", /npm_[A-Za-z0-9]{36,}/g],
-  ["google-key", /AIza[\w-]{35,}|GOCSPX-[\w-]{20,}|ya29\.[\w-]{20,}/g],
+  [
+    "google-key",
+    /AIza[\w-]{35,}|\bAQ\.[\w-]{30,}|GOCSPX-[\w-]{20,}|ya29\.[\w-]{20,}/g,
+  ],
   [
     "jwt",
     new RegExp(
