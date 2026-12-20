@@ -1,3 +1,5 @@
+import { redact } from "@tracedeck/core";
+
 /** Removes control and invisible characters, so text from logs cannot drive the terminal. */
 export const clean = (text: string): string =>
   text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "");
@@ -16,7 +18,8 @@ export const safeJson = (value: unknown): string =>
 const MAX_CELL = 48;
 
 function cell(text: string): string {
-  const safe = clean(text);
+  // Before cutting, because half a secret would no longer be recognized.
+  const safe = clean(redact(text));
   return safe.length > MAX_CELL ? `${safe.slice(0, MAX_CELL - 3)}...` : safe;
 }
 
@@ -58,11 +61,11 @@ export function duration(ms: number): string {
 }
 
 /** Formats times as "2026-01-31 14:05" in the given time zone. */
-export function timeFormat(timeZone: string): (at: number) => string {
+export function timeFormat(timeZone: string): (at: string) => string {
   const format = new Intl.DateTimeFormat("sv-SE", {
     timeZone,
     dateStyle: "short",
     timeStyle: "short",
   });
-  return (at) => format.format(at);
+  return (at) => format.format(new Date(at));
 }

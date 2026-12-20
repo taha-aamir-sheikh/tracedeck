@@ -1,10 +1,7 @@
-import { usageBetween, usageOf } from "@tracedeck/core";
+import { usageOf, windowsData } from "@tracedeck/core";
 import { compact, count, table, timeFormat, usd } from "./format.js";
 import {
-  accountWindows,
-  COVERAGE,
   heading,
-  iso,
   valueLabel,
   valueNotes,
   type Report,
@@ -22,22 +19,10 @@ const COLUMNS = [
 ];
 
 export function windowsReport(input: ReportInput): Report {
-  const { selected, everything, since, plan, timeZone } = input;
+  const { recent, plan, timeZone } = input;
   const time = timeFormat(timeZone);
-  const calls = selected.flatMap((session) => session.calls);
-  const limits = everything.flatMap((session) => session.limits);
-  const rows = accountWindows(input)
-    .filter((window) => window.end > since)
-    .map((window) => ({
-      ...window,
-      usage: usageBetween(calls, window.start, window.end),
-      limitReached: limits.some(
-        (hit) => hit.type === "five_hour" && hit.resetsAt === window.end,
-      ),
-    }))
-    .filter((window) => window.usage.calls > 0)
-    .reverse();
-  const cells = rows.map((window) => [
+  const data = windowsData(input);
+  const rows = data.windows.map((window) => [
     time(window.start),
     time(window.end),
     count(window.usage.calls),
@@ -51,21 +36,13 @@ export function windowsReport(input: ReportInput): Report {
       ...heading(input),
       "",
       ...(rows.length > 0
-        ? table([COLUMNS, ...cells])
+        ? table([COLUMNS, ...rows])
         : ["No usage in this period."]),
       "",
       "Times: logged = from a reset time in the logs, estimated = from the first reply.",
       `Value = ${valueLabel(plan)}.`,
-      ...valueNotes(usageOf(calls.filter((call) => call.at >= since))),
+      ...valueNotes(usageOf(recent.flatMap((session) => session.calls))),
     ],
-    json: {
-      coverage: COVERAGE,
-      plan,
-      windows: rows.map((row) => ({
-        ...row,
-        start: iso(row.start),
-        end: iso(row.end),
-      })),
-    },
+    json: data,
   };
 }

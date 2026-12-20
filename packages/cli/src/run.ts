@@ -1,23 +1,25 @@
 import { join } from "node:path";
-import { buildSessions, sessionsSince } from "@tracedeck/core";
-import { HELP, readOptions, type Command, type Options } from "./args.js";
-import { readCache, writeCache } from "./cache.js";
-import { loadPlan } from "./config.js";
+import { redact, redactDeep, reportQuery } from "@tracedeck/core";
+import { LogStore, type OnProgress } from "@tracedeck/server";
+import { HELP, readOptions, type Command } from "./args.js";
 import { clean, safeJson } from "./format.js";
-import { loadLogs, type LoadedLogs, type OnProgress } from "./logs.js";
-import { findRepoRoot } from "./repo.js";
 import type { Report, ReportInput } from "./report.js";
+import { serve } from "./serve.js";
 import { sessionsReport } from "./sessionsReport.js";
 import { summaryReport } from "./summaryReport.js";
 import { windowsReport } from "./windowsReport.js";
 
 export interface Environment {
   readonly home: string;
-  readonly now: number;
+  readonly now: () => number;
   readonly timeZone: string;
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
   readonly showProgress: boolean;
+  /** Returns whether the browser could be started. */
+  readonly openBrowser: (url: string) => Promise<boolean>;
+  /** Resolves when the user asks the program to stop. */
+  readonly stopped: () => Promise<void>;
 }
 
 const REPORTS: Readonly<Record<Command, (input: ReportInput) => Report>> = {
@@ -26,7 +28,6 @@ const REPORTS: Readonly<Record<Command, (input: ReportInput) => Report>> = {
   windows: windowsReport,
 };
 
-const DAY = 86_400_000;
 /** Below this size reading takes under a second, so a progress line would only flicker. */
 const PROGRESS_FROM_BYTES = 50_000_000;
 
@@ -44,18 +45,6 @@ export function progressLine(err: (text: string) => void): OnProgress {
   };
 }
 
-/** Asks for each folder's repo once, because thousands of rows share a few folders. */
-function cachedRepoRoot(): (cwd: string) => string | null {
-  const roots = new Map<string, string | null>();
-  return (cwd) => {
-    const known = roots.get(cwd);
-    if (known !== undefined) return known;
-    const root = findRepoRoot(cwd);
-    roots.set(cwd, root);
-    return root;
-  };
-}
-
 /** Runs one command and returns the exit code. */
 export async function run(
   args: readonly string[],
@@ -64,7 +53,7 @@ export async function run(
   const warn = (message: string): void => {
     env.err(`${clean(message)}\n`);
   };
-  let options: Options | null;
+  let options: ReturnType<typeof readOptions>;
   try {
     options = readOptions(args);
   } catch (error) {
@@ -77,51 +66,39 @@ export async function run(
     return 0;
   }
 
-  const projects = join(env.home, ".claude", "projects");
-  const cachePath = join(env.home, ".tracedeck", "cache.json");
-  const plan = await loadPlan(
-    join(env.home, ".tracedeck", "config.json"),
-    warn,
-  );
   const onProgress = env.showProgress ? progressLine(env.err) : () => undefined;
-  let logs: LoadedLogs;
-  try {
-    logs = await loadLogs(projects, await readCache(cachePath), onProgress);
-  } catch {
-    warn(`No Claude Code logs found in ${projects}.`);
+  const store = await LogStore.open({ home: env.home, onProgress, warn });
+  if (!store) {
+    warn(
+      `No Claude Code logs found in ${join(env.home, ".claude", "projects")}.`,
+    );
     return 1;
   }
-  if (logs.changed) {
-    await writeCache(cachePath, logs.cache).catch(() => {
-      warn(
-        "Could not save the cache, so the next run will read the logs again.",
-      );
-    });
-  }
-  if (logs.unreadable > 0)
+  await store.save().catch(() => {
+    warn("Could not save the cache, so the next run will read the logs again.");
+  });
+  if (store.unreadable > 0)
     warn(
-      `Skipped ${logs.unreadable} log files or folders that could not be read.`,
+      `Skipped ${store.unreadable} log files or folders that could not be read.`,
     );
+  if (options.command === "serve") {
+    await serve(options, store, env);
+    return 0;
+  }
 
-  const everything = buildSessions(logs.summaries, cachedRepoRoot());
-  const wanted = options.project?.toLowerCase() ?? "";
-  const selected = everything.filter(({ project }) =>
-    project.toLowerCase().includes(wanted),
-  );
-  const since = env.now - options.days * DAY;
-  const recent = sessionsSince(selected, since);
-  const { now, timeZone } = env;
-  const input = {
+  const { plan } = store;
+  const { days, project } = options;
+  const { timeZone } = env;
+  const filter = { days, project, plan, now: env.now(), timeZone };
+  const report = REPORTS[options.command]({
+    ...reportQuery(store.sessions, filter),
     options,
     plan,
-    everything,
-    selected,
-    recent,
-    since,
-    now,
-    timeZone,
-  };
-  const report = REPORTS[options.command](input);
-  env.out(options.json ? safeJson(report.json) : report.lines.join("\n"));
+  });
+  env.out(
+    options.json
+      ? safeJson(redactDeep(report.json))
+      : redact(report.lines.join("\n")),
+  );
   return 0;
 }

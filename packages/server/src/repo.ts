@@ -30,3 +30,15 @@ export function findRepoRoot(cwd: string): string | null {
     return null;
   }
 }
+
+/** Asks for each folder's repo once, because thousands of rows share a few folders. */
+export function cachedRepoRoot(): (cwd: string) => string | null {
+  const roots = new Map<string, string | null>();
+  return (cwd) => {
+    const known = roots.get(cwd);
+    if (known !== undefined) return known;
+    const root = findRepoRoot(cwd);
+    roots.set(cwd, root);
+    return root;
+  };
+}

@@ -1,36 +1,22 @@
 import {
-  fiveHourWindows,
+  COVERAGE,
   PRICING,
-  type Session,
+  type ReportQuery,
   type Usage,
-  type UsageWindow,
 } from "@tracedeck/core";
-import type { Options } from "./args.js";
-import type { Plan } from "./config.js";
+import type { Plan } from "@tracedeck/server";
+import type { ReportOptions } from "./args.js";
 import { clean, count } from "./format.js";
 
-export interface ReportInput {
-  readonly options: Options;
+export interface ReportInput extends ReportQuery {
+  readonly options: ReportOptions;
   readonly plan: Plan;
-  /** Every session, because windows and limits belong to the whole account. */
-  readonly everything: readonly Session[];
-  /** Sessions of the chosen project, over all time. */
-  readonly selected: readonly Session[];
-  /** `selected`, cut to the chosen days. */
-  readonly recent: readonly Session[];
-  readonly since: number;
-  readonly now: number;
-  readonly timeZone: string;
 }
 
 export interface Report {
   readonly lines: readonly string[];
   readonly json: unknown;
 }
-
-export const COVERAGE = "This PC's Claude Code usage only";
-
-export const iso = (at: number): string => new Date(at).toISOString();
 
 export function heading({ options, plan }: ReportInput): string[] {
   const { command, days, project } = options;
@@ -58,9 +44,3 @@ export function valueNotes({ unpricedCalls }: Usage): string[] {
   }
   return notes;
 }
-
-export const accountWindows = ({ everything }: ReportInput): UsageWindow[] =>
-  fiveHourWindows(
-    everything.flatMap((session) => session.calls),
-    everything.flatMap((session) => session.limits),
-  );

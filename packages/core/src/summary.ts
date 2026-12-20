@@ -1,13 +1,15 @@
-import {
-  asCount,
-  asRecord,
-  asRecords,
-  asString,
-  asTime,
-  isRecord,
-  type Json,
-} from "./json.js";
+import { asCount, asRecord, asString, asTime, type Json } from "./json.js";
 import { EMPTY_CARRY, MAX_ROW_BYTES, splitRows } from "./lines.js";
+import {
+  blocksOf,
+  changedFile,
+  readRow,
+  replyTokens,
+  typedTexts,
+  wasDenied,
+  withoutTags,
+  type LogRow,
+} from "./rows.js";
 import { IDLE_MS, type Span } from "./spans.js";
 import type { Tokens } from "./tokens.js";
 
@@ -91,22 +93,6 @@ interface Draft {
   skippedRows: number;
 }
 
-const ROW_TYPES = new Set(["user", "assistant", "system"]);
-const FILE_TOOLS = new Set(["Edit", "Write", "NotebookEdit"]);
-const NOT_TYPED =
-  /^\s*(?:<(?:command-name|local-command|task-notification)|\[Request interrupted)/;
-const TAG = /<\/?[a-z][^<>]*>/g;
-
-const decoder = new TextDecoder();
-
-/** Skips rows of other types by their first bytes, because some are megabytes long. */
-function isOtherType(row: Uint8Array): boolean {
-  const type = /^\{"type":"([\w-]+)"/.exec(
-    decoder.decode(row.subarray(0, 64)),
-  )?.[1];
-  return type !== undefined && !ROW_TYPES.has(type);
-}
-
 function addActivity(draft: Draft, at: number): void {
   const last = draft.spans.at(-1);
   if (last && at >= last[0] - IDLE_MS && at <= last[1] + IDLE_MS) {
@@ -119,26 +105,8 @@ function addActivity(draft: Draft, at: number): void {
   }
 }
 
-function readTokens(usage: Json): Tokens {
-  const cacheWrite = asCount(usage["cache_creation_input_tokens"]);
-  const cacheWrite1h = asCount(
-    asRecord(usage["cache_creation"])["ephemeral_1h_input_tokens"],
-  );
-  return {
-    input: asCount(usage["input_tokens"]),
-    output: asCount(usage["output_tokens"]),
-    cacheWrite,
-    cacheWrite1h: Math.min(cacheWrite1h, cacheWrite),
-    cacheRead: asCount(usage["cache_read_input_tokens"]),
-  };
-}
-
-function addAssistantRow(
-  draft: Draft,
-  row: Json,
-  id: string,
-  at: number,
-): void {
+function addAssistantRow(draft: Draft, logRow: LogRow): void {
+  const { id, at, json: row } = logRow;
   if (row["error"] === "rate_limit") {
     const quota = asRecord(row["quotaLimits"]);
     draft.limits.push({
@@ -157,120 +125,75 @@ function addAssistantRow(
   const model = asString(message["model"]);
   if (!callId || !model || model === "<synthetic>") return;
 
-  const tools = asRecords(message["content"]).filter(
-    (block) => block["type"] === "tool_use",
-  );
+  const tools = blocksOf(logRow, "tool_use");
   for (const tool of tools) {
     const toolId = asString(tool["id"]);
     const name = asString(tool["name"]);
     if (!toolId || !name) continue;
     draft.openTools.set(toolId, name);
-    const input = asRecord(tool["input"]);
-    const file =
-      asString(input["file_path"]) ?? asString(input["notebook_path"]);
-    if (file && FILE_TOOLS.has(name)) draft.filesTouched.add(file);
+    const file = changedFile(tool);
+    if (file) draft.filesTouched.add(file);
   }
   const known = draft.calls.get(callId);
   draft.calls.set(callId, {
     id: callId,
     at: known?.at ?? at,
     model,
-    tokens: known?.tokens ?? readTokens(asRecord(message["usage"])),
+    tokens: known?.tokens ?? replyTokens(logRow),
     toolCalls: (known?.toolCalls ?? 0) + tools.length,
     plugin: known?.plugin ?? asString(row["attributionPlugin"]),
   });
 }
 
-function addToolResults(
-  draft: Draft,
-  row: Json,
-  results: Json[],
-  id: string,
-  at: number,
-): void {
+function addToolResults(draft: Draft, row: LogRow, results: Json[]): void {
   for (const result of results) {
     const toolId = asString(result["tool_use_id"]) ?? "";
     const tool = draft.openTools.get(toolId) ?? "unknown";
     draft.openTools.delete(toolId);
     if (result["is_error"] !== true) {
       draft.streaks.delete(tool);
-    } else if (row["toolDenialKind"] === undefined) {
-      // A denied or cancelled call says nothing about whether the tool works.
+    } else if (!wasDenied(row)) {
       const streak = (draft.streaks.get(tool) ?? 0) + 1;
       draft.streaks.set(tool, streak);
-      draft.errors.push({ id: `${id}:${toolId}`, at, tool, streak });
+      draft.errors.push({
+        id: `${row.id}:${toolId}`,
+        at: row.at,
+        tool,
+        streak,
+      });
     }
   }
 }
 
-function countWords(texts: readonly string[]): number {
-  return texts
-    .filter((text) => !text.startsWith("<ide_"))
-    .reduce(
-      (total, text) =>
-        total + (text.replace(TAG, " ").match(/\S+/g)?.length ?? 0),
-      0,
-    );
-}
+const countWords = (texts: readonly string[]): number =>
+  texts.reduce(
+    (total, text) => total + (withoutTags(text).match(/\S+/g)?.length ?? 0),
+    0,
+  );
 
-function addUserRow(draft: Draft, row: Json, id: string, at: number): void {
-  const content = asRecord(row["message"])["content"];
-  const blocks: Json[] =
-    typeof content === "string"
-      ? [{ type: "text", text: content }]
-      : asRecords(content);
-  const results = blocks.filter((block) => block["type"] === "tool_result");
+function addUserRow(draft: Draft, row: LogRow): void {
+  const results = blocksOf(row, "tool_result");
   if (results.length > 0) {
-    addToolResults(draft, row, results, id, at);
+    addToolResults(draft, row, results);
     return;
   }
-  if (
-    row["isMeta"] === true ||
-    row["isSidechain"] === true ||
-    row["isCompactSummary"] === true
-  ) {
-    return;
-  }
-  const texts = blocks.flatMap((block) => asString(block["text"]) ?? []);
-  const origin = asString(asRecord(row["origin"])["kind"]);
-  // Rows without an origin also hold built-in commands and notices, marked only by their text.
-  const typed =
-    origin === null
-      ? !texts.some((text) => NOT_TYPED.test(text))
-      : origin === "human";
-  if (typed && blocks.length > 0)
-    draft.prompts.push({ id, at, words: countWords(texts) });
-}
-
-function parseRow(bytes: Uint8Array): Json | null {
-  try {
-    const row: unknown = JSON.parse(decoder.decode(bytes));
-    return isRecord(row) ? row : null;
-  } catch {
-    return null;
-  }
+  const texts = typedTexts(row);
+  if (texts)
+    draft.prompts.push({ id: row.id, at: row.at, words: countWords(texts) });
 }
 
 function addRow(draft: Draft, bytes: Uint8Array): void {
-  if (isOtherType(bytes)) return;
-  const row = parseRow(bytes);
+  const row = readRow(bytes);
+  if (row === "other") return;
   if (!row) {
     draft.skippedRows += 1;
     return;
   }
-  const type = asString(row["type"]);
-  if (!type || !ROW_TYPES.has(type)) return;
-  const at = asTime(Date.parse(asString(row["timestamp"]) ?? ""));
-  const id = asString(row["uuid"]);
-  if (at === null || !id) {
-    draft.skippedRows += 1;
-    return;
-  }
-  addActivity(draft, at);
-  const cwd = asString(row["cwd"]);
+  addActivity(draft, row.at);
+  const cwd = asString(row.json["cwd"]);
   if (cwd) draft.cwds.set(cwd, (draft.cwds.get(cwd) ?? 0) + 1);
-  if (type === "assistant") addAssistantRow(draft, row, id, at);
-  if (type === "user") addUserRow(draft, row, id, at);
+  if (row.type === "assistant") addAssistantRow(draft, row);
+  if (row.type === "user") addUserRow(draft, row);
 }
 
 /**

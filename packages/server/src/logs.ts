@@ -78,19 +78,21 @@ function newSummary(key: string): FileSummary {
   return emptySummary(session.replace(/\.jsonl$/, ""), folder);
 }
 
-async function* readFrom(
-  file: LogFile,
+/** Reads a file from `start` up to, but not including, `end`. */
+export async function* readBytes(
+  path: string,
   start: number,
-  onBytes: (count: number) => void,
+  end: number,
+  onBytes?: (count: number) => void,
 ): AsyncGenerator<Uint8Array> {
-  if (start >= file.size) return;
-  const stream = createReadStream(file.path, {
+  if (start >= end) return;
+  const stream = createReadStream(path, {
     start,
-    end: file.size - 1,
+    end: end - 1,
     highWaterMark: CHUNK_BYTES,
   });
   for await (const chunk of stream as AsyncIterable<Uint8Array>) {
-    onBytes(chunk.length);
+    onBytes?.(chunk.length);
     yield chunk;
   }
 }
@@ -122,9 +124,10 @@ export async function loadLogs(
     0,
   );
   let done = 0;
+  let updated = 0;
   for (const { file, from } of stale) {
     const start = from?.offset ?? 0;
-    const chunks = readFrom(file, start, (count) => {
+    const chunks = readBytes(file.path, start, file.size, (count) => {
       done += count;
       onProgress(done, total);
     });
@@ -142,6 +145,7 @@ export async function loadLogs(
         tailHash,
         summary,
       });
+      updated += 1;
     } catch {
       unreadable += 1;
     }
@@ -150,6 +154,6 @@ export async function loadLogs(
     cache: next,
     summaries: [...next.values()].map((entry) => entry.summary),
     unreadable,
-    changed: stale.length > 0 || next.size !== cache.size,
+    changed: updated > 0 || next.size !== cache.size,
   };
 }

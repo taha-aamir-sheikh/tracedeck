@@ -1,0 +1,182 @@
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
+import type { AddressInfo } from "node:net";
+import { BadRequest, readApi } from "./api.js";
+import {
+  cookieName,
+  hasValidCookie,
+  isFromThisServer,
+  newToken,
+  sameToken,
+  SECURITY_HEADERS,
+} from "./guard.js";
+import { liveEvents } from "./live.js";
+import { runningReader } from "./running.js";
+import { safeJson } from "./safeJson.js";
+import type { LogStore } from "./store.js";
+import { watchLogs } from "./watch.js";
+import { loadWebFiles } from "./webFiles.js";
+
+export const DEFAULT_PORT = 4317;
+const LOCAL_ONLY = "127.0.0.1";
+
+export interface ServerOptions {
+  readonly store: LogStore;
+  readonly port: number;
+  readonly now: () => number;
+  readonly timeZone: string;
+}
+
+export interface LocalServer {
+  readonly address: AddressInfo;
+  /** Address without the token, safe to show. */
+  readonly origin: string;
+  /** Address that signs the browser in. It holds the token, so never print it. */
+  readonly signInUrl: string;
+  close(): Promise<void>;
+}
+
+const listen = (server: Server, port: number): Promise<AddressInfo> =>
+  new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen({ host: LOCAL_ONLY, port, exclusive: true }, () => {
+      server.off("error", reject);
+      resolve(server.address() as AddressInfo);
+    });
+  });
+
+/** Windows reports some ports it keeps for itself as EACCES instead of EADDRINUSE. */
+const isTaken = (error: unknown): boolean =>
+  error instanceof Error &&
+  "code" in error &&
+  (error.code === "EADDRINUSE" || error.code === "EACCES");
+
+function send(
+  response: ServerResponse,
+  status: number,
+  type: string,
+  body: string | Buffer,
+): void {
+  response.writeHead(status, {
+    "Content-Type": type,
+    "Content-Length": Buffer.byteLength(body),
+  });
+  // Node leaves the body out of answers to HEAD requests by itself.
+  response.end(body);
+}
+
+const sendText = (
+  response: ServerResponse,
+  status: number,
+  text: string,
+): void => {
+  send(response, status, "text/plain; charset=utf-8", text);
+};
+
+/** Starts the read-only server on this computer only, on a free port if the given one is taken. */
+export async function startServer(
+  options: ServerOptions,
+): Promise<LocalServer> {
+  const { store, now, timeZone } = options;
+  const token = newToken();
+  const webFiles = loadWebFiles();
+
+  const answer = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> => {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS))
+      response.setHeader(name, value);
+    if (!isFromThisServer(request, address.port)) {
+      sendText(response, 403, "Forbidden");
+      return;
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.setHeader("Allow", "GET, HEAD");
+      sendText(response, 405, "Method not allowed");
+      return;
+    }
+    const [path = "", query = ""] = (request.url ?? "").split("?", 2);
+    const params = new URLSearchParams(query);
+    if (path === "/" && sameToken(params.get("t"), token)) {
+      response.setHeader(
+        "Set-Cookie",
+        `${cookieName(address.port)}=${token}; HttpOnly; SameSite=Strict; Path=/`,
+      );
+      response.setHeader("Location", "/");
+      sendText(response, 303, "");
+      return;
+    }
+    if (!hasValidCookie(request, address.port, token)) {
+      sendText(response, 401, "Open TraceDeck with the link it gave you.");
+      return;
+    }
+    if (path === "/api/live") {
+      response.writeHead(200, { "Content-Type": "text/event-stream" });
+      if (request.method === "HEAD") response.end();
+      else live.connect(response);
+      return;
+    }
+    const file = webFiles.get(path);
+    if (file) {
+      send(response, 200, file.type, file.body);
+      return;
+    }
+    const data = await readApi(store, path, params, { now: now(), timeZone });
+    if (data === null) sendText(response, 404, "Not found");
+    else send(response, 200, "application/json", safeJson(data));
+  };
+
+  const handle = (request: IncomingMessage, response: ServerResponse): void => {
+    answer(request, response).catch((error: unknown) => {
+      if (response.headersSent) response.destroy();
+      else if (error instanceof BadRequest)
+        sendText(response, 400, error.message);
+      else sendText(response, 500, "Something went wrong");
+    });
+  };
+
+  // Without `requireHostHeader: false`, Node would answer some requests without our headers.
+  const server = createServer({ requireHostHeader: false }, handle);
+  server.on("checkExpectation", handle);
+  server.on("clientError", (_error, socket) => {
+    const headers = Object.entries(SECURITY_HEADERS)
+      .map(([name, value]) => `${name}: ${value}\r\n`)
+      .join("");
+    if (socket.writable)
+      socket.end(
+        `HTTP/1.1 400 Bad Request\r\n${headers}Content-Length: 0\r\nConnection: close\r\n\r\n`,
+      );
+  });
+
+  const address = await listen(server, options.port).catch((error: unknown) => {
+    if (isTaken(error)) return listen(server, 0);
+    throw error;
+  });
+  const live = liveEvents(runningReader(store, now), now);
+  const watcher = watchLogs(store.projects, async () => {
+    if (await store.refresh()) live.changed();
+  });
+
+  const origin = `http://${LOCAL_ONLY}:${address.port}`;
+  return {
+    address,
+    origin,
+    signInUrl: `${origin}/?t=${token}`,
+    async close() {
+      watcher.close();
+      live.close();
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+        server.closeAllConnections();
+      });
+      await store.save();
+    },
+  };
+}

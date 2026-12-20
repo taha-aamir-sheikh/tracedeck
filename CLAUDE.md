@@ -11,6 +11,7 @@ TraceDeck is an open-source, local-first, read-only dashboard for Claude Code se
 - Never write, move or delete anything under `~/.claude`.
 - Make zero network calls and send zero telemetry from `core` and `cli`.
 - Treat all log content as untrusted. Never evaluate or execute it, escape it when displaying it, and strip control characters from terminal output.
+- All log text shown or exported must pass through redact().
 - Handle paths safely. Path traversal must not be possible.
 - Create config files readable and writable by their owner only (mode 0600).
 - Any future local server must bind to 127.0.0.1 only and require a random session token.

@@ -64,3 +64,15 @@ export function splitRows(
     start = newline + 1;
   }
 }
+
+/** Yields every complete row. A half-written last row is left out. */
+export async function* rowsIn(
+  chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
+): AsyncGenerator<Uint8Array> {
+  let carry = EMPTY_CARRY;
+  for await (const chunk of chunks) {
+    const split = splitRows(carry, chunk);
+    carry = split.carry;
+    yield* split.rows;
+  }
+}
