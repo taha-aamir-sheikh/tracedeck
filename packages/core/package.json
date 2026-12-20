@@ -16,9 +16,17 @@
       "types": "./dist/fixtures.d.ts",
       "default": "./dist/fixtures.js"
     },
+    "./hostile": {
+      "types": "./dist/hostile.d.ts",
+      "default": "./dist/hostile.js"
+    },
     "./mask": {
       "types": "./dist/mask.d.ts",
       "default": "./dist/mask.js"
+    },
+    "./unicode": {
+      "types": "./dist/unicode.d.ts",
+      "default": "./dist/unicode.js"
     },
     "./export": {
       "types": "./dist/exportRows.d.ts",

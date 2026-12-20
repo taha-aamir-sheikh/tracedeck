@@ -14,6 +14,7 @@ import {
   withoutTags,
   type LogRow,
 } from "./rows.js";
+import { redact } from "./redact.js";
 import { maskedSecrets, secretKey, type MaskedSecret } from "./secrets.js";
 import { IDLE_MS, type Span } from "./spans.js";
 import { rowKey, type StepRef, type StepRow } from "./stepIndex.js";
@@ -134,6 +135,15 @@ function addActivity(draft: Draft, at: number): void {
   }
 }
 
+/** Longer than any path that programs can use. */
+const MAX_NAME = 4096;
+
+/** Names and paths are saved in the cache, where no secret may end up. */
+const safeName = (value: unknown): string | null => {
+  const name = asString(value);
+  return name && redact(name).slice(0, MAX_NAME);
+};
+
 /** A part of a row, and the replay step that shows it. */
 interface PlacedPart {
   readonly part: RowPart;
@@ -150,7 +160,7 @@ function placeParts(draft: Draft, row: LogRow): PlacedPart[] {
   let steps = 0;
   const placed = partsOf(row).map((part): PlacedPart => {
     if (part.kind === "result" && !beginsStep(part)) {
-      const id = asString(part.result["tool_use_id"]) ?? "";
+      const id = safeName(part.result["tool_use_id"]) ?? "";
       return { part, step: draft.openTools.get(id)?.step ?? lastStep(draft) };
     }
     steps += 1;
@@ -165,6 +175,9 @@ function partText(part: RowPart): string {
   return part.kind === "result" ? textOf(part.result["content"]) : part.text;
 }
 
+/** A whole file of secrets has fewer. A row with more is made to fill memory and the page. */
+const MAX_ROW_SECRETS = 500;
+
 /** Notes every secret in a row, also those that only its details hold. */
 function addSecrets(
   draft: Draft,
@@ -176,6 +189,7 @@ function addSecrets(
   const add = (secret: MaskedSecret, step: StepRef | null): void => {
     const key = secretKey(secret);
     const known = found.get(key);
+    if (!known && found.size >= MAX_ROW_SECRETS) return;
     found.set(key, {
       ...secret,
       id: `${row.id}:${key}`,
@@ -191,7 +205,8 @@ function addSecrets(
   for (const secret of maskedSecrets(sideText(row)))
     if (!isKnown.has(secretKey(secret)))
       add(secret, parts[0] ? parts[0].step : before);
-  draft.secrets.push(...found.values());
+  // One at a time, because a call with too many arguments fails.
+  for (const secret of found.values()) draft.secrets.push(secret);
 }
 
 function addAssistantRow(
@@ -204,7 +219,7 @@ function addAssistantRow(
     const quota = asRecord(row["quotaLimits"]);
     draft.limits.push({
       at,
-      type: asString(quota["rateLimitType"]) ?? "unknown",
+      type: safeName(quota["rateLimitType"]) ?? "unknown",
       resetsAt: asTime(asCount(quota["resetsAt"]) * 1000),
     });
     return;
@@ -214,8 +229,8 @@ function addAssistantRow(
     return;
   }
   const message = asRecord(row["message"]);
-  const callId = asString(message["id"]);
-  const model = asString(message["model"]);
+  const callId = safeName(message["id"]);
+  const model = safeName(message["model"]);
   if (!callId || !model || model === "<synthetic>") return;
 
   let toolCalls = 0;
@@ -223,12 +238,12 @@ function addAssistantRow(
     if (part.kind !== "tool") continue;
     const { tool } = part;
     toolCalls += 1;
-    const toolId = asString(tool["id"]);
-    const name = asString(tool["name"]);
+    const toolId = safeName(tool["id"]);
+    const name = safeName(tool["name"]);
     if (!toolId || !name || !step) continue;
     draft.openTools.set(toolId, { name, step });
     const file = changedFile(tool);
-    if (file) draft.filesTouched.add(file);
+    if (file) draft.filesTouched.add(redact(file).slice(0, MAX_NAME));
   }
   const known = draft.calls.get(callId);
   draft.calls.set(callId, {
@@ -237,13 +252,13 @@ function addAssistantRow(
     model,
     tokens: known?.tokens ?? replyTokens(logRow),
     toolCalls: (known?.toolCalls ?? 0) + toolCalls,
-    plugin: known?.plugin ?? asString(row["attributionPlugin"]),
+    plugin: known?.plugin ?? safeName(row["attributionPlugin"]),
   });
 }
 
 function addToolResults(draft: Draft, row: LogRow, results: Json[]): void {
   for (const result of results) {
-    const toolId = asString(result["tool_use_id"]) ?? "";
+    const toolId = safeName(result["tool_use_id"]) ?? "";
     const tool = draft.openTools.get(toolId)?.name ?? "unknown";
     draft.openTools.delete(toolId);
     if (result["is_error"] !== true) {
@@ -290,7 +305,7 @@ function addRow(draft: Draft, bytes: Uint8Array): void {
   addSecrets(draft, row, parts, before);
   if (row.type === "attachment") return;
   addActivity(draft, row.at);
-  const cwd = asString(row.json["cwd"]);
+  const cwd = safeName(row.json["cwd"]);
   if (cwd) draft.cwds.set(cwd, (draft.cwds.get(cwd) ?? 0) + 1);
   if (row.type === "assistant") addAssistantRow(draft, row, parts);
   if (row.type === "user") addUserRow(draft, row);

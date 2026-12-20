@@ -10,6 +10,10 @@
   "scripts": {
     "build": "tsc -p . && vite build --logLevel warn"
   },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
   "devDependencies": {
     "@testing-library/react": "16.3.3",
     "@tracedeck/core": "workspace:*",
@@ -19,8 +23,6 @@
     "@vitejs/plugin-react": "6.3.1",
     "axe-core": "4.14.1",
     "playwright": "1.66.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
     "vite": "8.4.4"
   }
 }

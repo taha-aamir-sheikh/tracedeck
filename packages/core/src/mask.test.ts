@@ -32,6 +32,8 @@ test.each([
   ["new StorefrontPage()", "new Project CPage()"],
   ["c++ (old) is gone", "Project B is gone"],
   ["ask robin or Robin-dev", "ask [user] or [user]-dev"],
+  ["ask ro\u200Bbin", "ask [user]"],
+  ["store[U+200B]front", "Project C"],
   ["robins stay", "robins stay"],
   ["edit src/cart.ts", "edit src/cart.ts"],
   ["run /compact, then a/b", "run /compact, then a/b"],

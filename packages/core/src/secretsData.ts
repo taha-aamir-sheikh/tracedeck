@@ -34,6 +34,7 @@ const SEVERITY = [
   "github-token",
   "npm-token",
   "slack-token",
+  "service-token",
   "private-key",
   "connection-password",
   "url-password",

@@ -136,6 +136,20 @@ describe("redact speed", () => {
     "password=",
     "password=x ",
     "token='",
+    "sk-ant-\n",
+    "ghp_a\n",
+    "A\nK\nI\nA\n",
+    'npm_a" + "',
+    "eyJaaaaaaaaaa.\n",
+    "eyJaaaaaaaaaa.a\n",
+    "%3D%22",
+    "password%3D",
+    "password is ",
+    "curl ",
+    "curl -u a:",
+    "Authorization%3A%20",
+    "\u200bghp_",
+    "&quot;",
   ])("stays fast on hostile text made of %j", (piece) => {
     const text = piece.repeat(MB / piece.length);
     // Busy CI machines need up to 2 seconds. A pattern that backtracks would need minutes.

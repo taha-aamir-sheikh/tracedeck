@@ -141,6 +141,78 @@ export const callAt = (
   ...more,
 });
 
+/** A session with the same text in every place where a log can hold text. */
+export function rowsHolding(text: string, at = MONDAY): Row[] {
+  const place = { cwd: `/work/${text}`, sessionId: text };
+  const result = resultRow("result", at + 4000, "t1", false);
+  const asOutput = {
+    content: [
+      {
+        type: "tool_result",
+        tool_use_id: "t1",
+        is_error: false,
+        content: text,
+      },
+    ],
+  };
+  const patch = { oldStart: 1, newStart: 1, lines: [`-${text}`, `+${text}`] };
+  const edit = toolRow("edit", at + 3000, "t1", "Edit", {
+    file_path: `/work/${text}/${text}.ts`,
+    old_string: text,
+    new_string: `${text} again`,
+  });
+  const other = toolRow("other", at + 5000, "t2", text, { [text]: text });
+  const reply = replyRow("reply", at + 1000, "m1", { attributionPlugin: text });
+  const message = { ...(reply["message"] as Row), model: text };
+  const limit = limitRow("limit", at + 7000, text, at + HOUR);
+  const rows: Row[] = [
+    promptRow("prompt", at, text),
+    {
+      ...reply,
+      message: { ...message, content: [{ type: "text", text }] },
+    },
+    {
+      ...promptRow("file", at + 2000, ""),
+      type: "attachment",
+      attachment: { text },
+    },
+    edit,
+    {
+      ...result,
+      message: asOutput,
+      toolUseResult: { structuredPatch: [patch] },
+    },
+    other,
+    ...[1, 2, 3, 4].flatMap((count) => [
+      toolRow(`run${count}`, at + 6000 + count * 10, `c${count}`, "Bash", {
+        command: text,
+        description: text,
+      }),
+      {
+        ...resultRow(`fail${count}`, at + 6005 + count * 10, `c${count}`, true),
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: `c${count}`,
+              is_error: true,
+              content: text,
+            },
+          ],
+        },
+      },
+    ]),
+    {
+      ...limit,
+      message: {
+        ...(limit["message"] as Row),
+        content: [{ type: "text", text }],
+      },
+    },
+  ];
+  return rows.map((row) => ({ ...row, ...place }));
+}
+
 /** Made-up random-looking text. Whole fake keys in source would trip secret scanners. */
 export const randomText = (length: number): string =>
   "a7Kq9ZxR2mVb4TnW8sYp3LdF6hGcJ5tE".repeat(80).slice(0, length);

@@ -23,6 +23,8 @@ import type { Tokens } from "./tokens.js";
 
 type LogBytes = AsyncIterable<Uint8Array> | Iterable<Uint8Array>;
 
+const MAX_TOOL = 200;
+
 type StepKind = "prompt" | "read" | "edit" | "run" | "tool" | "error" | "reply";
 
 interface StepContent {
@@ -203,7 +205,7 @@ class Timeline {
   }
 
   #addTool(row: LogRow, tool: Json): void {
-    const name = asString(tool["name"]) ?? "Tool";
+    const name = shorten(asString(tool["name"]) ?? "Tool", MAX_TOOL);
     const input = asRecord(tool["input"]);
     const editedFile = changedFile(tool);
     const kind = kindOf(name, editedFile);

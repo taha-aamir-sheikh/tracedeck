@@ -28,6 +28,10 @@ const LINK = String.raw`[a-z][a-z+.-]{0,20}:\/\/[^\s"'\x60<>]+`;
 /** Titles already show long paths as "…/src/cart.ts". */
 const OTHER_PATH = String.raw`(?<![\p{L}\p{N}_.:\\/])…?(?:(?:~|[a-z]:)(?:${SLASH}${PART})+|(?:${SLASH}${PART}){2,})`;
 
+/** As it is, or as `showHidden` writes it. */
+const HIDDEN_IN_WORD =
+  /(?<=[\p{L}\p{N}])(?:[\p{Cf}\p{Default_Ignorable_Code_Point}]|\[U\+[0-9A-F]{4,6}(?: and \d{1,9} more)?\])+(?=[\p{L}\p{N}])/gu;
+
 const escape = (text: string): string =>
   text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
@@ -140,6 +144,8 @@ export function maskNames(places: readonly Place[]): Mask {
 
   const mask = (text: string): string =>
     text
+      // An invisible character inside a name would keep it from being found.
+      .replace(HIDDEN_IN_WORD, "")
       // A name that was cut off can no longer be recognized.
       .replace(/(?<!\S)\S+\.\.\.$/gm, "…")
       .replace(everything, (...found: unknown[]) => {
