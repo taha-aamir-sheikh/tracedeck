@@ -1,9 +1,11 @@
 import { appendFile, readFile } from "node:fs/promises";
 import { request, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { MONDAY, promptRow, replyRow, toLog } from "@tracedeck/core/fixtures";
 import { expect, test } from "vitest";
 import { liveEvents } from "./live.js";
+import { writePrivateFile } from "./privateFile.js";
 import { LogStore } from "./store.js";
 import { startHarness, type Harness, type Reply } from "./testing/harness.js";
 
@@ -103,3 +105,22 @@ test("two copies of TraceDeck on the same logs leave a good cache", async () => 
   expect(JSON.parse(saved.split("\n")[1] ?? "")).toHaveLength(1);
   expect((await open())?.sessions[0]?.prompts).toHaveLength(6);
 });
+
+test("a file is replaced even while another program keeps reading it", async () => {
+  const { home } = await start();
+  const path = join(home, "busy.txt");
+  await writePrivateFile(path, "0");
+  let isDone = false;
+  const read = async (): Promise<void> => {
+    while (!isDone) {
+      await readFile(path);
+      await setTimeout(20);
+    }
+  };
+  const reader = read();
+  for (let round = 1; round <= 20; round += 1)
+    await writePrivateFile(path, String(round));
+  isDone = true;
+  await reader;
+  expect(await readFile(path, "utf8")).toBe("20");
+}, 30_000);

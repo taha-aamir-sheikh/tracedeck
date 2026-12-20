@@ -3,16 +3,21 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
-/** Windows refuses to replace a file for the moment that another program has it open. */
-async function replace(from: string, to: string, tries = 5): Promise<void> {
+const MAX_WAIT_MS = 1000;
+
+/**
+ * Windows refuses to replace a file for the moment that another program has it open. The
+ * waits grow, so they cannot stay in step with a program that reads it again and again.
+ */
+async function replace(from: string, to: string, waitMs = 10): Promise<void> {
   try {
     await rename(from, to);
   } catch (error) {
     const { code = "" } = error as NodeJS.ErrnoException;
-    if (tries === 1 || !["EPERM", "EACCES", "EBUSY"].includes(code))
+    if (waitMs > MAX_WAIT_MS || !["EPERM", "EACCES", "EBUSY"].includes(code))
       throw error;
-    await setTimeout(50);
-    await replace(from, to, tries - 1);
+    await setTimeout(waitMs);
+    await replace(from, to, waitMs * 2);
   }
 }
 
