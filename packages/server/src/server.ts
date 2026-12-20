@@ -5,9 +5,16 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
-import { BadRequest, CONFIG_PATH, isFirstScreen, readApi } from "./api.js";
+import {
+  BadRequest,
+  CONFIG_PATH,
+  DISMISS_PATH,
+  isFirstScreen,
+  readApi,
+} from "./api.js";
 import { urgentFirst } from "./firstScreen.js";
 import { parseConfig, parseJson } from "./config.js";
+import { parseDismissRequest } from "./dismissals.js";
 import {
   cookieName,
   hasValidCookie,
@@ -138,18 +145,26 @@ export async function startServer(
 
   const inOrder = urgentFirst();
 
-  /** The only thing this server ever writes for a page. */
-  const writeConfig = async (
+  /** The only things this server ever writes for a page, all in ~/.tracedeck. */
+  const write = async (
     request: IncomingMessage,
     response: ServerResponse,
+    path: string,
   ): Promise<void> => {
     if (!isOwnWrite(request, csrf)) {
       sendText(response, 403, "Forbidden");
       return;
     }
-    const config = parseConfig(parseJson(await readBody(request)));
-    if (!config) throw new BadRequest("This is not a valid config.");
-    await store.setConfig(config);
+    const body = parseJson(await readBody(request));
+    if (path === CONFIG_PATH) {
+      const config = parseConfig(body);
+      if (!config) throw new BadRequest("This is not a valid config.");
+      await store.setConfig(config);
+    } else {
+      const wanted = parseDismissRequest(body);
+      if (!wanted) throw new BadRequest("This is not a valid dismissal.");
+      await store.dismissals.set(wanted.id, wanted.reason, now());
+    }
     sendText(response, 204, "");
     live.changed();
   };
@@ -171,12 +186,10 @@ export async function startServer(
       sendText(response, 403, "Forbidden");
       return;
     }
-    const isWrite = request.method === "PUT" && path === CONFIG_PATH;
+    const isWritable = path === CONFIG_PATH || path === DISMISS_PATH;
+    const isWrite = request.method === "PUT" && isWritable;
     if (!isWrite && request.method !== "GET" && request.method !== "HEAD") {
-      response.setHeader(
-        "Allow",
-        path === CONFIG_PATH ? "GET, HEAD, PUT" : "GET, HEAD",
-      );
+      response.setHeader("Allow", isWritable ? "GET, HEAD, PUT" : "GET, HEAD");
       sendText(response, 405, "Method not allowed");
       return;
     }
@@ -203,7 +216,7 @@ export async function startServer(
       return;
     }
     if (isWrite) {
-      await writeConfig(request, response);
+      await write(request, response, path);
       return;
     }
     if (path === "/api/live") {

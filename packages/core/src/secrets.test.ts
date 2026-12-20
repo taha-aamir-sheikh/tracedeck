@@ -54,7 +54,13 @@ describe("masked previews", () => {
 
   test("show nothing of a short secret, because its ends give too much away", () => {
     expect(maskedSecrets("postgres://admin:hunter2@db/shop")).toEqual([
-      { type: "url-password", preview: "••••••••", print: "", count: 1 },
+      {
+        type: "url-password",
+        preview: "••••••••",
+        print: "",
+        test: null,
+        count: 1,
+      },
     ]);
   });
 
@@ -99,7 +105,8 @@ describe("secretsData", () => {
       {
         type: "aws-key",
         preview: "AKIA••••••••Q7",
-        example: false,
+        print: expect.stringMatching(/^[0-9a-f]{12}$/) as unknown,
+        test: null,
         count: 5,
         sessions: 1,
         firstSeen: new Date(MONDAY + 2).toISOString(),
@@ -116,6 +123,34 @@ describe("secretsData", () => {
       },
     ]);
     expect(JSON.stringify(summary)).not.toContain(KEY);
+  });
+
+  test("a key only in test files looks like a test value, until it is seen elsewhere", async () => {
+    const inTests = [
+      toolRow("a", MONDAY + 1, "t1", "Read", {
+        file_path: "/work/shop/tests/fixtures/keys.ts",
+      }),
+      output("b", MONDAY + 2, "t1", `const key = "${KEY}";`),
+      toolRow("c", MONDAY + 3, "t2", "Write", {
+        file_path: "/work/shop/src/auth.spec.ts",
+        content: KEY,
+      }),
+    ];
+    const tested = dataOf([await summaryOf(inTests)]);
+    expect(tested.map(({ test }) => test)).toEqual(["test-path"]);
+    const both = [...inTests, promptRow("d", MONDAY + 4, `use ${KEY}`)];
+    expect(dataOf([await summaryOf(both)]).map(({ test }) => test)).toEqual([
+      null,
+    ]);
+  });
+
+  test("documentation keys are named as such", async () => {
+    const rows = [
+      promptRow("a", MONDAY, "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE"),
+    ];
+    expect(dataOf([await summaryOf(rows)])).toMatchObject([
+      { type: "aws-key", test: "documentation" },
+    ]);
   });
 
   test("counts a secret once when an output and its details repeat it", async () => {

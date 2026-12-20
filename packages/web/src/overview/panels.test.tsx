@@ -204,6 +204,15 @@ describe("WorthPanel", () => {
     expect(quoted.length).toBeLessThanOrEqual(40);
   });
 
+  test.each([null, ""])("never quotes an empty title (%j)", (title) => {
+    const waste = [
+      { kind: "repeated-failure", tool: "Bash", failures: 4 },
+    ] as const;
+    show(<WorthPanel state={list(session({ title, waste }))} />);
+    expect(mainText()).toContain("during “Untitled session · Jan 13” in");
+    expect(mainText()).not.toContain("“”");
+  });
+
   test("is empty when nothing stands out", () => {
     show(<WorthPanel state={list(session())} />);
     expect(mainText()).toContain("No full contexts");

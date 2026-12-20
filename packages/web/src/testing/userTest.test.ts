@@ -1,10 +1,30 @@
-import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { OVERNIGHT } from "@tracedeck/core/fixtures";
 import { describe, expect, test } from "vitest";
 import { setUpDashboard } from "./browser.js";
-import { DEMO_REPLAY_ID } from "./demo.js";
+import {
+  DEMO_DOCS_KEY,
+  DEMO_REPLAY_ID,
+  DEMO_TEMPORARY_KEY,
+  DEMO_TEST_FILE_KEY,
+} from "./demo.js";
 
 const dashboard = setUpDashboard();
+
+/** Every log file and its hash, to show that nothing in them changes. */
+async function hashesOf(folder: string): Promise<Record<string, string>> {
+  const files = await readdir(folder, { recursive: true, withFileTypes: true });
+  const hashes: Record<string, string> = {};
+  for (const file of files.filter((entry) => entry.isFile())) {
+    const path = join(file.parentPath, file.name);
+    hashes[path] = createHash("sha256")
+      .update(await readFile(path))
+      .digest("hex");
+  }
+  return hashes;
+}
 
 const REPLAY = `/sessions/${DEMO_REPLAY_ID}`;
 
@@ -137,6 +157,56 @@ describe("fixes from the user test, in a real browser", () => {
     await page.mouse.move(0, 0);
     await link.focus();
     expect(await tooltip().innerText()).toBe(full);
+  });
+
+  test("Secret Shield: calm groups, and dismiss and undo by keyboard without touching the logs", async () => {
+    const { page, open, logs, home } = dashboard;
+    await open("/shield", "Secret Shield");
+    const status = page.locator(".title-row [role=status]");
+    expect(await status.innerText()).toMatch(
+      /^All time · \d+ need attention · 1 look like test values · 1 example keys$/,
+    );
+    const attention = Number(
+      /(\d+) need attention/.exec(await status.innerText())?.[1],
+    );
+    const navCount = page.getByRole("link", { name: /Secret Shield/ });
+    expect(await navCount.innerText()).toContain(String(attention));
+    const html = await page.content();
+    for (const key of [DEMO_TEMPORARY_KEY, DEMO_DOCS_KEY, DEMO_TEST_FILE_KEY])
+      expect(html).not.toContain(key);
+
+    const row = page
+      .locator(".secret-row")
+      .filter({ has: page.getByText(/^ASIA•+/) });
+    expect(await row.innerText()).toContain("Temporary key (ASIA…)");
+    const before = await hashesOf(logs);
+
+    await row.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await row.getByRole("button", { name: "Already rotated" }).focus();
+    await page.keyboard.press("Enter");
+    await status.getByText("1 dismissed").waitFor();
+    expect(await navCount.innerText()).toContain(String(attention - 1));
+    const saved = await readFile(
+      join(home, ".tracedeck", "dismissed.json"),
+      "utf8",
+    );
+    for (const part of [
+      DEMO_TEMPORARY_KEY,
+      DEMO_TEMPORARY_KEY.slice(0, 4),
+      DEMO_TEMPORARY_KEY.slice(-2),
+    ])
+      expect(saved).not.toContain(part);
+    expect(await hashesOf(logs)).toEqual(before);
+
+    const dismissed = page.getByRole("button", { name: /^Dismissed/ });
+    await dismissed.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Undo" }).focus();
+    await page.keyboard.press("Enter");
+    await status.getByText("1 dismissed").waitFor({ state: "detached" });
+    expect(await navCount.innerText()).toContain(String(attention));
+    expect(await hashesOf(logs)).toEqual(before);
   });
 
   test("the footer shows version 0.1.0", async () => {

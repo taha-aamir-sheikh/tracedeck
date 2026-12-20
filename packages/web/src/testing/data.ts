@@ -208,7 +208,9 @@ export const config = (more: Partial<ConfigReply> = {}): ConfigReply => ({
 export const secret = (more: Partial<SecretReport> = {}): SecretReport => ({
   type: "aws-key",
   preview: "AKIA••••••••Q7",
-  example: false,
+  id: "a".repeat(64),
+  test: null,
+  dismissed: null,
   count: 3,
   sessions: 2,
   firstSeen: "2026-01-10T09:00:00.000Z",

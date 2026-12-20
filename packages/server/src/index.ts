@@ -7,6 +7,7 @@ export {
   type SessionRow,
 } from "./api.js";
 export type { Alerts, Config, Plan } from "./config.js";
+export type { Dismissal, DismissReason } from "./dismissals.js";
 export type { OnProgress } from "./logs.js";
 export type { RunningSession } from "./running.js";
 export { writePrivateFile } from "./privateFile.js";

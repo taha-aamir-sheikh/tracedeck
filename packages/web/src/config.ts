@@ -1,4 +1,4 @@
-import type { Config, ConfigReply } from "@tracedeck/server";
+import type { Config, ConfigReply, DismissReason } from "@tracedeck/server";
 import { useState } from "react";
 import { useApi } from "./api.js";
 
@@ -18,6 +18,20 @@ async function putConfig(
     method: "PUT",
     headers: { "X-TraceDeck-CSRF": csrf },
     body: JSON.stringify({ plan, alerts }),
+  });
+  if (!response.ok) throw new Error(`Saving gave ${response.status}`);
+}
+
+/** Dismisses a secret, or brings it back with a null reason. Never touches the logs. */
+export async function putDismissal(
+  id: string,
+  reason: DismissReason | null,
+  csrf: string,
+): Promise<void> {
+  const response = await fetch("/api/dismissals", {
+    method: "PUT",
+    headers: { "X-TraceDeck-CSRF": csrf },
+    body: JSON.stringify({ id, reason }),
   });
   if (!response.ok) throw new Error(`Saving gave ${response.status}`);
 }

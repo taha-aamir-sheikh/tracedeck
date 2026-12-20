@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { findSecrets } from "./redact.js";
+import { testReasonOf, type TestReason } from "./testValues.js";
 
 /** A secret in a text. The secret itself is never kept. */
 export interface MaskedSecret {
@@ -8,6 +9,8 @@ export interface MaskedSecret {
   readonly preview: string;
   /** Tells equal secrets apart from others. Empty for short ones. */
   readonly print: string;
+  /** Set if the value looks like one for tests or docs. */
+  readonly test: TestReason | null;
   readonly count: number;
 }
 
@@ -24,28 +27,15 @@ const print = (value: string): string =>
 
 function masked(type: string, secret: string): Omit<MaskedSecret, "count"> {
   const value = type === "private-key" ? keyBody(secret) : secret;
-  if (value.length < SHORT) return { type, preview: DOTS, print: "" };
+  const test = testReasonOf(value);
+  if (value.length < SHORT) return { type, preview: DOTS, print: "", test };
   return {
     type,
     preview: value.slice(0, 4) + DOTS + value.slice(-2),
     print: print(value),
+    test,
   };
 }
-
-/** Keys that the documentation of AWS and jwt.io prints for everyone, and many tests copy. */
-const EXAMPLES = new Set(
-  [
-    "AKIAIOSFODNN7EXAMPLE",
-    "AKIAI44QH8DHBEXAMPLE",
-    "ASIAIOSFODNN7EXAMPLE",
-    "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-    "je7MtGbClwBF/2Zp9Utk/h3yCo8nvbEXAMPLEKEY",
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
-  ].map(print),
-);
-
-export const isExample = (secret: Pick<MaskedSecret, "print">): boolean =>
-  EXAMPLES.has(secret.print);
 
 export const secretKey = ({
   type,
@@ -58,7 +48,13 @@ export function maskedSecrets(text: string): MaskedSecret[] {
   for (const { type, secret } of findSecrets(text)) {
     const item = masked(type, secret);
     const key = secretKey(item);
-    found.set(key, { ...item, count: (found.get(key)?.count ?? 0) + 1 });
+    const known = found.get(key);
+    found.set(key, {
+      ...item,
+      // Short secrets share a key, and one test value must not hide a real one.
+      test: known && known.test !== item.test ? null : item.test,
+      count: (known?.count ?? 0) + 1,
+    });
   }
   return [...found.values()];
 }

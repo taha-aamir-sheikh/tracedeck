@@ -100,13 +100,22 @@ describe("the new pages in a real browser", () => {
       ["Password in a link", /^•{8}$/u, "[hidden: url-password]"],
     ] as const) {
       await open("/shield", "Secret Shield");
-      const group = page.getByRole("region", { name, exact: true });
-      expect(await group.locator("code").first().innerText()).toMatch(preview);
-      const link = group.getByRole("link").first();
-      const number = (await link.innerText()).replace("Open step ", "");
+      const row = page
+        .locator(".secret-row")
+        .filter({ has: page.getByText(name, { exact: true }) })
+        .filter({ has: page.getByText(preview) })
+        .first();
+      const link = row.getByRole("link", { name: "Open step" });
+      const number = /step-(\d+)$/.exec(
+        (await link.getAttribute("href")) ?? "",
+      )?.[1];
       await link.click();
       const step = page.getByRole("region", { name: "Selected step" });
-      await step.getByRole("heading", { name: `Step ${number} of` }).waitFor();
+      await step
+        .getByRole("heading", {
+          name: `Step ${Number(number).toLocaleString("en-US")} of`,
+        })
+        .waitFor();
       expect(await step.innerText(), name).toContain(chip);
       expect(page.url()).toMatch(new RegExp(`#step-${number}$`));
     }
@@ -118,7 +127,11 @@ describe("the new pages in a real browser", () => {
     await open("/shield", "Secret Shield");
     const html = (await page.content()).toLowerCase();
     for (const name of DEMO_NAMES) expect(html).not.toContain(name);
-    await page.getByRole("button", { name: "Copy path" }).first().click();
+    const row = page.locator(".secret-row").first();
+    await row.getByRole("button", { name: "Details" }).click();
+    const details = row.locator(".secret-details");
+    await details.getByText("copies the real path").first().waitFor();
+    await details.getByRole("button", { name: "Copy path" }).first().click();
     await page.getByRole("button", { name: "Copied" }).waitFor();
     const path = await page.evaluate(() => navigator.clipboard.readText());
     expect(path.startsWith(logs)).toBe(true);

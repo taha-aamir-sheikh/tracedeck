@@ -12,7 +12,7 @@ import { Overview } from "./overview/Overview.js";
 import { Link, usePath } from "./router.js";
 import { ReplayPage } from "./replay/ReplayPage.js";
 import { SessionsPage } from "./sessions/SessionsPage.js";
-import { ShieldPage } from "./shield/ShieldPage.js";
+import { needAttention, ShieldPage } from "./shield/ShieldPage.js";
 import { Footer } from "./shell/Footer.js";
 import { Nav } from "./shell/Nav.js";
 import { ShortcutsDialog } from "./shell/ShortcutsDialog.js";
@@ -59,7 +59,13 @@ function Page(props: PageProps) {
         settings={props.settings}
       />
     );
-  if (path === "/shield") return <ShieldPage secrets={props.secrets} />;
+  if (path === "/shield")
+    return (
+      <ShieldPage
+        secrets={props.secrets}
+        csrf={props.settings.config?.csrf ?? null}
+      />
+    );
   const id = /^\/sessions\/([^/]+)$/.exec(path)?.[1];
   return id === undefined ? (
     <Empty>
@@ -142,7 +148,7 @@ function Shell({ filter, setFilter, projects }: ShellProps) {
       <Nav
         path={path}
         open={menuOpen}
-        secrets={secrets.data?.length ?? null}
+        secrets={secrets.data ? needAttention(secrets.data) : null}
         onFollow={() => {
           setMenuOpen(false);
         }}

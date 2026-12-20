@@ -32,10 +32,10 @@ export const DEFAULT_CONFIG: Config = {
   },
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const hasExactly = (
+export const hasExactly = (
   value: Record<string, unknown>,
   names: readonly string[],
 ): boolean =>
@@ -78,7 +78,7 @@ export const parseJson = (text: string): unknown => {
   }
 };
 
-const isMissing = (error: unknown): boolean =>
+export const isMissing = (error: unknown): boolean =>
   error instanceof Error && "code" in error && error.code === "ENOENT";
 
 export const saveConfig = (path: string, config: Config): Promise<void> =>

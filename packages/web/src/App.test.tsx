@@ -66,7 +66,12 @@ beforeEach(() => {
     "/api/config": config(),
     "/api/secrets": [
       secret(),
-      secret({ type: "github-token", preview: "ghp_••••••••tE", places: [] }),
+      secret({
+        id: "f".repeat(64),
+        type: "github-token",
+        preview: "ghp_••••••••tE",
+        places: [],
+      }),
     ],
     "/api/sessions": { coverage: "", plan: "pro", sessions: SESSIONS },
     "/api/sessions/session-2": replay({
@@ -300,26 +305,70 @@ describe("SessionsPage", () => {
 });
 
 describe("other pages", () => {
-  test("Secret Shield lists each secret with its places, advice and paths", async () => {
+  test("Secret Shield lists each secret in a compact row, with its places on demand", async () => {
     navigate("/shield");
     show(<App />);
-    const aws = within(await screen.findByRole("region", { name: "AWS key" }));
-    expect(aws.getByText("AKIA••••••••Q7")).toBeTruthy();
-    expect(aws.getByText(/Rotate this key in your AWS account/)).toBeTruthy();
-    expect(aws.getByText("seen 3 times in 2 sessions")).toBeTruthy();
-    const link = aws.getAllByRole("link")[0];
-    expect(link?.textContent).toBe("Open step 1,201");
-    expect(link?.getAttribute("href")).toBe("/sessions/session-1#step-1201");
-    expect(aws.getAllByRole("link")).toHaveLength(3);
-    fireEvent.click(aws.getByRole("button", { name: "Show all 4 files" }));
-    expect(aws.getAllByRole("link")).toHaveLength(4);
+    const group = within(
+      await screen.findByRole("region", { name: /Need attention/ }),
+    );
+    const row = within(group.getAllByRole("listitem")[0] ?? document.body);
+    expect(row.getByText("AKIA••••••••Q7")).toBeTruthy();
+    expect(row.getByText(/rotate it in AWS IAM/)).toBeTruthy();
+    expect(row.getByText("seen 3 times")).toBeTruthy();
+    expect(
+      row.getByRole("link", { name: "Open step" }).getAttribute("href"),
+    ).toBe("/sessions/session-1#step-1201");
+    expect(row.queryByText(/session-1\.jsonl/)).toBeNull();
+    fireEvent.click(row.getByRole("button", { name: "Details" }));
+    expect(row.getAllByRole("link", { name: /^Open step / })).toHaveLength(4);
     expect(
       screen.getByRole("link", { name: /Secret Shield/ }).textContent,
-    ).toContain("2 found");
+    ).toContain("2");
+    expect(screen.getByText(/· 2 need attention$/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Hide names" }));
-    expect(aws.getByText("…/session-1.jsonl")).toBeTruthy();
+    expect(row.getAllByText("…/session-1.jsonl")).toHaveLength(1);
+    expect(row.getAllByText("copies the real path").length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(/robin|storefront/);
+  });
+
+  test("Secret Shield groups test values and documentation keys apart, and counts neither", async () => {
+    answers["/api/secrets"] = [
+      secret(),
+      secret({ id: "b".repeat(64), preview: "ASIA••••••••X2" }),
+      secret({ id: "c".repeat(64), test: "test-path" }),
+      secret({
+        id: "d".repeat(64),
+        test: "documentation",
+        preview: "AKIA••••••••LE",
+      }),
+      secret({
+        id: "e".repeat(64),
+        dismissed: { reason: "rotated", at: "2026-01-12T09:00:00.000Z" },
+      }),
+    ];
+    navigate("/shield");
+    show(<App />);
+    await screen.findByText(
+      /2 need attention · 1 look like test values · 1 example keys · 1 dismissed/,
+    );
+    expect(
+      screen.getByRole("link", { name: /Secret Shield/ }).textContent,
+    ).toMatch(/2\s*need attention$/);
+    expect(screen.getByText(/Temporary key \(ASIA…\)/)).toBeTruthy();
+    for (const name of [
+      /Look like test values/,
+      /Example keys from documentation, safe/,
+      /Dismissed/,
+    ]) {
+      const toggle = screen.getByRole("button", { name });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(toggle);
+    }
+    expect(screen.getByText(/Only seen in test folders/)).toBeTruthy();
+    expect(screen.getByText(/public documentation prints/)).toBeTruthy();
+    expect(screen.getByText(/Dismissed as already rotated on/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
   });
 
   test("Plan and limits shows what was learned and what is missing", async () => {

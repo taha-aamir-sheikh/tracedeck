@@ -219,6 +219,40 @@ const emptyLog = (): Uint8Array => {
   ]);
 };
 
+/** Made-up keys, so the Secret Shield's groups can be tested without a real secret. */
+export const DEMO_TEMPORARY_KEY = `ASIA${randomText(16).toUpperCase()}`;
+export const DEMO_DOCS_KEY = "AKIAIOSFODNN7EXAMPLE";
+export const DEMO_TEST_FILE_KEY = `sk-ant-api03-${randomText(93)}`;
+const KEYS_ID = sessionId(5);
+
+/** A session with a temporary AWS key, a key from AWS's docs and one in a test file. */
+function keysLog(): Uint8Array {
+  const start = DEMO_NOW - 3 * DAY;
+  const place = { cwd: `${ROOT}/infra-tools`, sessionId: KEYS_ID };
+  const read = toolRow(`${KEYS_ID}-t`, start + 2000, `${KEYS_ID}-t`, "Read", {
+    file_path: `${ROOT}/infra-tools/tests/fixtures/keys.ts`,
+  });
+  const result = resultRow(`${KEYS_ID}-r`, start + 3000, `${KEYS_ID}-t`, false);
+  const content = [
+    {
+      type: "tool_result",
+      tool_use_id: `${KEYS_ID}-t`,
+      content: `export const KEY = "${DEMO_TEST_FILE_KEY}";`,
+    },
+  ];
+  return toLog(
+    [
+      promptRow(
+        `${KEYS_ID}-p`,
+        start,
+        `Set up the AWS client with ${DEMO_TEMPORARY_KEY}, like ${DEMO_DOCS_KEY} in the docs`,
+      ),
+      read,
+      { ...result, message: { role: "user", content } },
+    ].map((row) => ({ ...row, ...place })),
+  );
+}
+
 /** Writes the demo logs into a home folder and returns the logs folder. */
 export async function writeDemo(home: string): Promise<string> {
   const logs = join(home, ".claude", "projects");
@@ -246,6 +280,10 @@ export async function writeDemo(home: string): Promise<string> {
   await write(
     join(logs, "-home-robin-acme-storefront", `${EMPTY_ID}.jsonl`),
     emptyLog(),
+  );
+  await write(
+    join(logs, "-home-robin-acme-infra-tools", `${KEYS_ID}.jsonl`),
+    keysLog(),
   );
   return logs;
 }
