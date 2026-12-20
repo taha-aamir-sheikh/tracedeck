@@ -102,7 +102,7 @@ describe("who may connect", () => {
       `${name}=${token}; HttpOnly; SameSite=Strict; Path=/`,
     ]);
     const cookie = `other=1; ${name}=${token}`;
-    expect((await send("/", { cookie })).body).toContain("<h1>TraceDeck</h1>");
+    expect((await send("/", { cookie })).body).toContain('<div id="root">');
   });
 
   test("POST, PUT, DELETE and other methods get 405", async () => {
@@ -138,8 +138,26 @@ describe("who may connect", () => {
     ]) {
       expect((await get(path)).status, path).toBe(404);
     }
-    for (const path of ["/", "/app.js", "/style.css"])
+    for (const path of ["/", "/app.js", "/index.css"])
       expect((await get(path)).status, path).toBe(200);
+  });
+
+  test("every page of the dashboard opens from its own address", async () => {
+    const { get, send } = await start();
+    for (const path of ["/sessions", "/sessions/a-1_b", "/limits", "/shield"]) {
+      const { status, headers, body } = await get(path);
+      expect(status, path).toBe(200);
+      expect(headers["content-type"]).toContain("text/html");
+      expect(body).toContain('<div id="root">');
+      expect((await send(path)).status).toBe(401);
+    }
+    for (const path of [
+      "/sessions/",
+      "/sessions/a/b",
+      "/sessions/..",
+      "/other",
+    ])
+      expect((await get(path)).status, path).toBe(404);
   });
 
   test("the server listens on 127.0.0.1 only", async () => {
@@ -285,6 +303,22 @@ describe("what it sends", () => {
     expect(await found(secret)).toBe(0);
   });
 
+  test("sessions are titled by their first prompt, and searched by it", async () => {
+    const { get } = await start([
+      promptRow("p1", MONDAY, "Fix the cart total"),
+      promptRow("p2", MONDAY + 1, "Now add a test"),
+    ]);
+    const list = async (query: string): Promise<unknown> => {
+      const { body } = await get(`/api/sessions?${query}`);
+      return (JSON.parse(body) as { sessions: unknown }).sessions;
+    };
+    const row = { title: "Fix the cart total", project: "shop" };
+    expect(await list("q=CART")).toMatchObject([row]);
+    expect(await list("q=add+a+test")).toEqual([]);
+    expect(await list("project=shop&days=today")).toMatchObject([row]);
+    expect(await list("project=sho")).toEqual([]);
+  });
+
   test("session detail with a huge tool output stays under 2,000 characters per step", async () => {
     const huge = "some output text\n".repeat(300_000);
     const result = (id: string, tool: string, failed: boolean): Row =>
@@ -384,6 +418,7 @@ describe("live updates", () => {
           cacheWrite1h: 200,
           cacheRead: 4000,
         },
+        activity: [...Array<number>(14).fill(0), 20],
         durationMs: 2000,
         lastActiveAt: new Date(at).toISOString(),
       },

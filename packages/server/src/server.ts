@@ -15,13 +15,16 @@ import {
   SECURITY_HEADERS,
 } from "./guard.js";
 import { liveEvents } from "./live.js";
-import { runningReader } from "./running.js";
+import { promptReader } from "./prompts.js";
+import { readRunning } from "./running.js";
 import { safeJson } from "./safeJson.js";
 import type { LogStore } from "./store.js";
 import { watchLogs } from "./watch.js";
 import { loadWebFiles } from "./webFiles.js";
 
 export const DEFAULT_PORT = 4317;
+/** Pages that the dashboard shows itself, so they all load the same HTML. */
+const PAGE_PATH = /^\/(?:sessions(?:\/[\w-]+)?|limits|shield)$/;
 const LOCAL_ONLY = "127.0.0.1";
 
 export interface ServerOptions {
@@ -84,6 +87,7 @@ export async function startServer(
   const { store, now, timeZone } = options;
   const token = newToken();
   const webFiles = loadWebFiles();
+  const prompts = promptReader(store);
 
   const answer = async (
     request: IncomingMessage,
@@ -121,12 +125,16 @@ export async function startServer(
       else live.connect(response);
       return;
     }
-    const file = webFiles.get(path);
+    const file = webFiles.get(PAGE_PATH.test(path) ? "/" : path);
     if (file) {
       send(response, 200, file.type, file.body);
       return;
     }
-    const data = await readApi(store, path, params, { now: now(), timeZone });
+    const data = await readApi(
+      { store, prompts, now: now(), timeZone },
+      path,
+      params,
+    );
     if (data === null) sendText(response, 404, "Not found");
     else send(response, 200, "application/json", safeJson(data));
   };
@@ -157,7 +165,7 @@ export async function startServer(
     if (isTaken(error)) return listen(server, 0);
     throw error;
   });
-  const live = liveEvents(runningReader(store, now), now);
+  const live = liveEvents(() => readRunning(store, prompts, now()), now);
   const watcher = watchLogs(store.projects, async () => {
     if (await store.refresh()) live.changed();
   });
