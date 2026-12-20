@@ -1,0 +1,59 @@
+/** Every dollar value comes from list prices, so all of them are shown as estimates. */
+export function usd(value: number): string {
+  const digits = value >= 1000 ? 0 : 2;
+  const text = value.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return `≈ ${text}`;
+}
+
+export const count = (value: number): string => value.toLocaleString("en-US");
+
+export const compact = (value: number): string =>
+  value.toLocaleString("en-US", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  });
+
+export const times = (value: number): string =>
+  `${value.toLocaleString("en-US", { maximumFractionDigits: value < 10 ? 1 : 0 })}×`;
+
+export function percent(share: number): string {
+  if (share > 0 && share < 0.01) return "<1%";
+  return `${Math.round(share * 100)}%`;
+}
+
+export function duration(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return "<1m";
+  return minutes < 60
+    ? `${minutes}m`
+    : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+const lowerCase = (text: string): string =>
+  text.replace("AM", "am").replace("PM", "pm");
+
+export const clock = (at: string): string =>
+  lowerCase(
+    new Date(at).toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+    }),
+  );
+
+export const clockWithSeconds = (at: string): string =>
+  lowerCase(new Date(at).toLocaleTimeString("en-US"));
+
+export const dateTime = (at: string): string =>
+  lowerCase(
+    new Date(at).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }),
+  );

@@ -1,0 +1,244 @@
+// @vitest-environment jsdom
+import { act, fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { App } from "./App.js";
+import { navigate } from "./router.js";
+import { running, session, summary } from "./testing/data.js";
+import { show } from "./testing/render.js";
+
+const SESSIONS = [
+  session(),
+  session({
+    id: "session-2",
+    title: "Publish docs site from /home/robin/acme/docs-site/build.sh",
+    project: "docs-site",
+    startedAt: "2026-01-14T09:05:00.000Z",
+    valueUsd: 3,
+    running: true,
+    errors: [{ at: "2026-01-14T09:06:00.000Z", tool: "Bash" }],
+    waste: [{ kind: "repeated-failure", tool: "Bash", failures: 4 }],
+  }),
+];
+
+let answers: Record<string, unknown>;
+let asked: string[];
+let stream: EventTarget;
+
+const emit = (name: string, data: unknown): void => {
+  act(() => {
+    stream.dispatchEvent(
+      new MessageEvent(name, { data: JSON.stringify(data) }),
+    );
+  });
+};
+
+// Newer Node versions have their own empty localStorage that hides the page's.
+declare const jsdom: { readonly window: Window };
+
+beforeEach(() => {
+  vi.stubGlobal("localStorage", jsdom.window.localStorage);
+  localStorage.clear();
+  navigate("/");
+  asked = [];
+  answers = {
+    "/api/summary": summary(),
+    "/api/projects": summary().projects,
+    "/api/sessions": { coverage: "", plan: "pro", sessions: SESSIONS },
+  };
+  vi.stubGlobal("fetch", (path: string) => {
+    asked.push(path);
+    const answer = answers[path.split("?")[0] ?? ""];
+    return Promise.resolve(
+      answer === undefined
+        ? new Response("", { status: 500 })
+        : Response.json(answer),
+    );
+  });
+  vi.stubGlobal(
+    "EventSource",
+    class extends EventTarget {
+      static readonly CLOSED = 2;
+      readonly readyState = 1;
+      constructor() {
+        super();
+        // eslint-disable-next-line @typescript-eslint/no-this-alias -- the test sends events through it
+        stream = this;
+      }
+      close(): void {
+        this.dispatchEvent(new Event("closed"));
+      }
+    },
+  );
+  HTMLDialogElement.prototype.close = vi.fn();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("app", () => {
+  test("says so when there are no Claude Code sessions", async () => {
+    answers["/api/projects"] = [];
+    show(<App />);
+    await screen.findByText("No Claude Code sessions found in ~/.claude yet");
+  });
+
+  test("shows errors in place when the API fails, and recovers", async () => {
+    const saved = answers;
+    answers = { "/api/projects": saved["/api/projects"] };
+    show(<App />);
+    expect(await screen.findAllByRole("alert")).toHaveLength(5);
+    answers = saved;
+    for (const button of screen.getAllByRole("button", { name: "Try again" }))
+      fireEvent.click(button);
+    await screen.findByText(/On pace to hit your limit/);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("loads again when the server reports a change", async () => {
+    show(<App />);
+    await screen.findByText(/On pace to hit your limit/);
+    answers["/api/summary"] = summary({ fiveHourWindow: null });
+    emit("changed", { at: "2026-01-14T14:09:10.000Z" });
+    await screen.findByText(/No 5-hour window is open/);
+    expect(screen.getByText(/updated \d+:09:10 [ap]m/)).toBeTruthy();
+  });
+
+  test("hide names removes every real project name and path from the page", async () => {
+    show(<App />);
+    emit("running", [running()]);
+    await screen.findByText(/On pace to hit your limit/);
+    await screen.findByText(/Bash failed 4 times/);
+    expect(document.body.innerHTML).toContain("storefront"); // eslint-disable-line no-restricted-syntax -- reads only
+    fireEvent.keyDown(document.body, { key: "h" });
+    const check = (): void => {
+      const html = document.body.innerHTML.toLowerCase(); // eslint-disable-line no-restricted-syntax -- reads only
+      for (const name of [
+        "storefront",
+        "docs-site",
+        "docs site",
+        "robin",
+        "acme",
+        "basket.ts",
+        "build.sh",
+      ])
+        expect(html).not.toContain(name);
+      expect(html).toContain("project a");
+    };
+    check();
+    act(() => {
+      navigate("/sessions");
+    });
+    await screen.findByText("2 sessions");
+    check();
+    act(() => {
+      navigate("/sessions/session-2");
+    });
+    await screen.findByText(/replay is not built yet/);
+    check();
+    expect(localStorage.getItem("tracedeck:hide-names")).toBe("1");
+  });
+
+  test("the filters and the search change what is loaded", async () => {
+    show(<App />);
+    await screen.findByText(/On pace to hit your limit/);
+    fireEvent.click(screen.getByRole("button", { name: "7d" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Project" }), {
+      target: { value: "0" },
+    });
+    act(() => {
+      navigate("/sessions");
+    });
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "cart & more" },
+    });
+    await vi.waitFor(() => {
+      expect(asked).toContain(
+        "/api/sessions?days=7&project=docs-site&q=cart+%26+more",
+      );
+    });
+  });
+});
+
+describe("SessionsPage", () => {
+  beforeEach(() => {
+    navigate("/sessions");
+  });
+  const titles = (): (string | null)[] =>
+    screen
+      .getAllByRole("row")
+      .slice(1)
+      .map(({ textContent }) => textContent);
+
+  test("sorts by any column", async () => {
+    show(<App />);
+    await screen.findByText("2 sessions");
+    expect(titles()[0]).toContain("Publish");
+    fireEvent.click(screen.getByRole("button", { name: "Value" }));
+    expect(titles()[0]).toContain("Fix the cart");
+    const header = screen.getByRole("columnheader", { name: "Value" });
+    expect(header.getAttribute("aria-sort")).toBe("descending");
+    fireEvent.click(screen.getByRole("button", { name: "Value" }));
+    expect(titles()[0]).toContain("Publish");
+    fireEvent.click(screen.getByRole("button", { name: "Title" }));
+    expect(titles()[0]).toContain("Fix the cart");
+  });
+
+  test("opens a session when its row is clicked", async () => {
+    show(<App />);
+    fireEvent.click(await screen.findByText("docs-site", { selector: "td" }));
+    expect(location.pathname).toBe("/sessions/session-2");
+    await screen.findByRole("heading", { level: 1, name: /Publish docs/ });
+  });
+
+  test("shows loading, empty and error states", async () => {
+    answers["/api/sessions"] = { coverage: "", plan: "pro", sessions: [] };
+    const { unmount } = show(<App />);
+    expect(screen.getByText("Loading the sessions")).toBeTruthy();
+    await screen.findByText("No sessions in this period.");
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "zzz" },
+    });
+    await screen.findByText(/No session matches this search/);
+    unmount();
+    delete answers["/api/sessions"];
+    show(<App />);
+    await screen.findByRole("alert");
+  });
+
+  test("shows log text as plain text, never as HTML", async () => {
+    const title = '<img src=x onerror="alert(1)"><b>bold</b>';
+    const sessions = [session({ title })];
+    answers["/api/sessions"] = { coverage: "", plan: "pro", sessions };
+    show(<App />);
+    await screen.findByText(title);
+    expect(document.querySelector("main img, main b")).toBeNull();
+  });
+});
+
+describe("other pages", () => {
+  test("Secret Shield lists what was hidden, by type", async () => {
+    navigate("/shield");
+    show(<App />);
+    expect(
+      (await screen.findByRole("row", { name: /github token/ })).textContent,
+    ).toBe("github token3");
+    expect(
+      screen.getByRole("link", { name: /Secret Shield/ }).textContent,
+    ).toContain("4 hidden");
+  });
+
+  test("Plan and limits names the plan and its price", async () => {
+    navigate("/limits");
+    show(<App />);
+    expect((await screen.findByText(/\$20 a month/)).textContent).toContain(
+      "pro",
+    );
+  });
+
+  test("an unknown address leads back to the overview", async () => {
+    navigate("/nope");
+    show(<App />);
+    fireEvent.click(await screen.findByRole("link", { name: /Go to the ov/ }));
+    expect(location.pathname).toBe("/");
+  });
+});
