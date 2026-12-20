@@ -17,6 +17,11 @@ const TYPES: Readonly<Record<string, SecretType>> = {
   "github-token": key("GitHub token", "GitHub"),
   "npm-token": key("npm token", "npm"),
   "slack-token": key("Slack token", "Slack"),
+  "service-token": {
+    name: "Token of another service",
+    advice:
+      "Rotate this token in the service that made it; it may be in old logs and backups.",
+  },
   "private-key": {
     name: "Private key",
     advice:

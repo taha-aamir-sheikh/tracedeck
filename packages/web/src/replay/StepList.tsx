@@ -2,7 +2,7 @@ import type { SessionReplay } from "@tracedeck/server";
 import type { ReactNode } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { compact } from "../format.js";
-import { LogText, useNames } from "../names.js";
+import { LogText, PlaceName, useNames } from "../names.js";
 import { Empty } from "../ui.js";
 import { fileName, newTokens, offset, type TimelineRow } from "./steps.js";
 
@@ -44,7 +44,7 @@ function StepRow({ row, replay, selected, select }: StepRowProps) {
         ) : step.file === null ? (
           <LogText text={step.title} project={project} />
         ) : (
-          fileName(step.file, replay, names)
+          <PlaceName name={fileName(step.file, replay, names)} />
         )}
       </span>
       <span className="step-tokens">{tokens > 0 && compact(tokens)}</span>

@@ -1,6 +1,6 @@
 import type { SessionReplay } from "@tracedeck/server";
 import { count } from "../format.js";
-import { useNames } from "../names.js";
+import { PlaceName, useNames } from "../names.js";
 import { Empty, Section } from "../ui.js";
 import { fileName, type ChangedFile, type StepFilter } from "./steps.js";
 
@@ -32,7 +32,9 @@ export function FilesPanel(props: FilesPanelProps) {
                 setFilter(file === chosen ? "all" : { file });
               }}
             >
-              <span className="path">{fileName(file, replay, names)}</span>
+              <span className="path">
+                <PlaceName name={fileName(file, replay, names)} />
+              </span>
               <span className="added">+{count(added)}</span>
               <span className="removed">-{count(removed)}</span>
             </button>

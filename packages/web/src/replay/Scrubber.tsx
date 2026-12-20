@@ -27,7 +27,7 @@ const Shapes = memo(function Shapes({ steps }: StepsProps) {
     if (step.kind === "edit") edits.add(column);
     if (step.kind === "error") errors.add(column);
   }
-  const peak = Math.max(...tokens, 1);
+  const peak = tokens.reduce((most, one) => Math.max(most, one), 1);
   const bar = (value: number, x: number): string => {
     const top = HEIGHT - ((HEIGHT - MARKS) * value) / peak;
     return `M${x + 0.1} ${HEIGHT}V${top.toFixed(2)}h.8V${HEIGHT}z`;

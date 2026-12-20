@@ -1,4 +1,5 @@
 import { maskNames, type Mask, type Place } from "@tracedeck/core/mask";
+import { hasLookAlikes } from "@tracedeck/core/unicode";
 import type { ReactNode } from "react";
 import { createContext, memo, useContext, useMemo, useState } from "react";
 
@@ -66,3 +67,21 @@ export const LogText = memo(function LogText({ text, project }: LogTextProps) {
     ),
   );
 });
+
+/** A project name or file path, with a warning if letters of another alphabet imitate Latin ones. */
+export const PlaceName = ({ name }: { readonly name: string }) => (
+  <>
+    {name}
+    {hasLookAlikes(name) && (
+      <>
+        {" "}
+        <span
+          className="look-alike"
+          title="Some letters here come from another alphabet but look like Latin ones"
+        >
+          look-alike letters
+        </span>
+      </>
+    )}
+  </>
+);

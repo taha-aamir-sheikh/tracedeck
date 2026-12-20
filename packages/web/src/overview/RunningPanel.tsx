@@ -3,7 +3,7 @@ import { Meter } from "../charts/Meter.js";
 import { Sparkline } from "../charts/Sparkline.js";
 import { clock, duration } from "../format.js";
 import { useLive } from "../live.js";
-import { LogText, useNames } from "../names.js";
+import { LogText, PlaceName, useNames } from "../names.js";
 import { Link, sessionPath } from "../router.js";
 import {
   Empty,
@@ -52,7 +52,9 @@ function Row({ session }: { readonly session: RunningSession }) {
         <span className="dot" />
         <span className="sr-only">Running</span>
       </td>
-      <td>{names.project(project)}</td>
+      <td>
+        <PlaceName name={names.project(project)} />
+      </td>
       <td className="text">
         <Task {...session} />
       </td>

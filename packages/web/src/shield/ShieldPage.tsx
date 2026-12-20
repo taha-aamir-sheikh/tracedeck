@@ -2,7 +2,7 @@ import type { SecretReport } from "@tracedeck/server";
 import { useState } from "react";
 import type { Loadable } from "../api.js";
 import { count, dateTime } from "../format.js";
-import { useNames } from "../names.js";
+import { PlaceName, useNames } from "../names.js";
 import { Link, sessionPath } from "../router.js";
 import { CopyButton, Empty, Loaded, Section } from "../ui.js";
 import { secretType } from "./secretTypes.js";
@@ -22,8 +22,12 @@ function PlaceRow({ place }: { readonly place: Place }) {
       <Link to={`${sessionPath(sessionId)}#step-${step}`}>
         Open step {count(step)}
       </Link>
-      <span>{names.project(project)}</span>
-      <span className="path">{names.text(path, project)}</span>
+      <span>
+        <PlaceName name={names.project(project)} />
+      </span>
+      <span className="path">
+        <PlaceName name={names.text(path, project)} />
+      </span>
       <CopyButton
         label="Copy path"
         text={() => path}
