@@ -1,14 +1,18 @@
-import type { ProjectUse, SummaryData } from "@tracedeck/core";
-import { useEffect, useRef, useState } from "react";
+import type { PlanLimits, ProjectUse, SummaryData } from "@tracedeck/core";
+import type { SecretReport } from "@tracedeck/server";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiPath, useApi, type Filter, type Loadable } from "./api.js";
-import { LimitsPage } from "./LimitsPage.js";
+import { useSettings, type Settings } from "./config.js";
+import { AlertBanner } from "./limits/AlertBanner.js";
+import { activeAlerts, useNotifications } from "./limits/alerts.js";
+import { LimitsPage } from "./limits/LimitsPage.js";
 import { LiveProvider, useLive } from "./live.js";
 import { NamesProvider } from "./names.js";
 import { Overview } from "./overview/Overview.js";
 import { Link, usePath } from "./router.js";
 import { ReplayPage } from "./replay/ReplayPage.js";
 import { SessionsPage } from "./sessions/SessionsPage.js";
-import { ShieldPage } from "./ShieldPage.js";
+import { ShieldPage } from "./shield/ShieldPage.js";
 import { Footer } from "./shell/Footer.js";
 import { Nav } from "./shell/Nav.js";
 import { ShortcutsDialog } from "./shell/ShortcutsDialog.js";
@@ -17,6 +21,8 @@ import { useShortcuts } from "./shell/useShortcuts.js";
 import { Empty } from "./ui.js";
 
 const ALL_PROJECTS = "/api/projects?days=3650";
+/** Alerts and learned limits are about the whole account, whatever is chosen above. */
+const LIMITS = "/api/limits?days=14";
 const NO_PROJECTS: readonly ProjectUse[] = [];
 
 const TITLES: Readonly<Record<string, string>> = {
@@ -32,24 +38,35 @@ interface PageProps {
   readonly search: string;
   readonly clearSearch: () => void;
   readonly summary: Loadable<SummaryData>;
+  readonly limits: Loadable<PlanLimits>;
+  readonly secrets: Loadable<readonly SecretReport[]>;
+  readonly settings: Settings;
 }
 
-function Page({ path, filter, search, clearSearch, summary }: PageProps) {
+function Page(props: PageProps) {
+  const { path, filter, search, clearSearch, summary } = props;
   if (path === "/") return <Overview filter={filter} summary={summary} />;
   if (path === "/sessions")
     return (
       <SessionsPage filter={filter} search={search} clearSearch={clearSearch} />
     );
-  if (path === "/limits") return <LimitsPage summary={summary} />;
-  if (path === "/shield")
-    return <ShieldPage summary={summary} filter={filter} />;
+  if (path === "/limits")
+    return (
+      <LimitsPage
+        limits={props.limits}
+        summary={summary}
+        range={filter.range}
+        settings={props.settings}
+      />
+    );
+  if (path === "/shield") return <ShieldPage secrets={props.secrets} />;
   const id = /^\/sessions\/([^/]+)$/.exec(path)?.[1];
   return id === undefined ? (
     <Empty>
       There is no page here. <Link to="/">Go to the overview</Link>
     </Empty>
   ) : (
-    <ReplayPage id={decodeURIComponent(id)} />
+    <ReplayPage key={id} id={decodeURIComponent(id)} />
   );
 }
 
@@ -68,7 +85,21 @@ function Shell({ filter, setFilter, projects }: ShellProps) {
   const main = useRef<HTMLElement>(null);
   const shownPath = useRef(path);
   const summary = useApi<SummaryData>(apiPath("summary", filter));
+  const limits = useApi<PlanLimits>(LIMITS);
+  const secrets = useApi<readonly SecretReport[]>(
+    `/api/secrets${filter.project === null ? "" : `?${new URLSearchParams({ project: filter.project }).toString()}`}`,
+  );
+  const settings = useSettings();
   const { running } = useLive();
+  const alertSettings = settings.config?.alerts;
+  const alerts = useMemo(
+    () =>
+      limits.data && alertSettings
+        ? activeAlerts(limits.data, alertSettings)
+        : [],
+    [limits.data, alertSettings],
+  );
+  useNotifications(alerts, alertSettings?.notify === true);
 
   const openHelp = (): void => {
     setHelpOpen(true);
@@ -105,12 +136,13 @@ function Shell({ filter, setFilter, projects }: ShellProps) {
       <Nav
         path={path}
         open={menuOpen}
-        secrets={summary.data?.secrets ?? null}
+        secrets={secrets.data?.length ?? null}
         onFollow={() => {
           setMenuOpen(false);
         }}
       />
       <main id="main" ref={main} tabIndex={-1}>
+        <AlertBanner alerts={alerts} />
         {isEmpty ? (
           <Empty>No Claude Code sessions found in ~/.claude yet</Empty>
         ) : (
@@ -122,6 +154,9 @@ function Shell({ filter, setFilter, projects }: ShellProps) {
               setSearch("");
             }}
             summary={summary}
+            limits={limits}
+            secrets={secrets}
+            settings={settings}
           />
         )}
       </main>

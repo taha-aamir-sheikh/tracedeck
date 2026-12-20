@@ -5,6 +5,7 @@ import { count, dateTime, duration, usd } from "../format.js";
 import { LogText, useNames } from "../names.js";
 import { Link, navigate, sessionPath } from "../router.js";
 import { Empty, Loaded, StackRow, TablePanel, useNarrow } from "../ui.js";
+import { ExportButtons } from "./ExportButtons.js";
 import {
   COLUMNS,
   isNumberColumn,
@@ -232,7 +233,10 @@ export function SessionsPage(props: SessionsPageProps) {
       <Loaded state={state} what="the sessions" rows={8}>
         {({ sessions }) =>
           sessions.length > 0 ? (
-            <Sessions sessions={sessions} />
+            <>
+              <ExportButtons sessions={sessions} filter={filter} />
+              <Sessions sessions={sessions} />
+            </>
           ) : (
             <Empty>
               {wanted === ""

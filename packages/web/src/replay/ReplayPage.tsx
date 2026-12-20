@@ -1,11 +1,19 @@
 import type { SessionReplay } from "@tracedeck/server";
 import { useEffect, useMemo, useRef } from "react";
-import { useApi } from "../api.js";
+import { useApi, type Loadable } from "../api.js";
+import { count } from "../format.js";
 import { useLive } from "../live.js";
 import { LogText, useNames } from "../names.js";
 import { Link, navigate } from "../router.js";
 import { onKeys } from "../shell/useShortcuts.js";
-import { CopyButton, Empty, Loaded, useNarrow } from "../ui.js";
+import {
+  CopyButton,
+  Empty,
+  Failed,
+  Loaded,
+  Loading,
+  useNarrow,
+} from "../ui.js";
 import { FilesPanel } from "./FilesPanel.js";
 import { Inspector } from "./Inspector.js";
 import { Scrubber } from "./Scrubber.js";
@@ -13,11 +21,12 @@ import { StepList } from "./StepList.js";
 import {
   changedFiles,
   fileName,
+  isComplete,
   rowWith,
   sessionFacts,
   summaryText,
 } from "./steps.js";
-import { SPEEDS, useReplay, type Replay } from "./useReplay.js";
+import { SPEEDS, stepInAddress, useReplay, type Replay } from "./useReplay.js";
 
 const FILTERS = [
   ["all", "All"],
@@ -31,7 +40,13 @@ interface PartProps {
   readonly state: Replay;
 }
 
-function Header({ replay, state }: PartProps) {
+interface HeaderProps {
+  readonly replay: SessionReplay;
+  /** Null while the wanted step has not loaded yet. */
+  readonly select: ((number: number) => void) | null;
+}
+
+function Header({ replay, select }: HeaderProps) {
   const names = useNames();
   const { title, project, steps } = replay;
   const firstError = steps.findIndex(({ kind }) => kind === "error") + 1;
@@ -47,15 +62,14 @@ function Header({ replay, state }: PartProps) {
         <div className="actions">
           <button
             type="button"
-            disabled={firstError === 0}
-            onClick={() => {
-              state.select(firstError);
-            }}
+            disabled={firstError === 0 || select === null}
+            onClick={() => select?.(firstError)}
           >
             Jump to first error
           </button>
           <CopyButton
             label="Copy summary"
+            disabled={!isComplete(replay)}
             text={() => summaryText(replay, names)}
             onFailure="Copying is blocked"
           />
@@ -100,6 +114,7 @@ function Filters({ replay, state }: PartProps) {
             key={kind}
             type="button"
             aria-pressed={filter === kind}
+            disabled={!isComplete(replay) && kind !== "all"}
             onClick={() => {
               setFilter(kind);
             }}
@@ -147,7 +162,22 @@ const Player = ({ state }: Pick<PartProps, "state">) => (
   </div>
 );
 
-function Steps({ replay, state }: PartProps) {
+interface RestProps {
+  readonly replay: SessionReplay;
+  readonly rest: Loadable<SessionReplay>;
+}
+
+/** Stands where the scrubber will be, so nothing moves when the rest arrives. */
+const Rest = ({ replay: { totalSteps }, rest }: RestProps) =>
+  rest.failed ? (
+    <Failed what="the rest of this session" onRetry={rest.reload} />
+  ) : (
+    <p className="rest note" role="status">
+      Loading all {count(totalSteps)} steps
+    </p>
+  );
+
+function Steps({ replay, state, rest }: PartProps & RestProps) {
   const { steps, startedAt } = replay;
   const { rows, selected, select } = state;
   const isNarrow = useNarrow();
@@ -172,46 +202,66 @@ function Steps({ replay, state }: PartProps) {
       />
       <div className="replay-side">
         {!isNarrow && inspector}
-        <FilesPanel
-          files={files}
-          replay={replay}
-          filter={state.filter}
-          setFilter={state.setFilter}
-        />
+        {isComplete(replay) && (
+          <FilesPanel
+            files={files}
+            replay={replay}
+            filter={state.filter}
+            setFilter={state.setFilter}
+          />
+        )}
       </div>
       <div className="replay-bottom">
         <Player state={state} />
-        <Scrubber
-          steps={steps}
-          start={startedAt}
-          selected={selected}
-          select={select}
-        />
+        {isComplete(replay) ? (
+          <Scrubber
+            steps={steps}
+            start={startedAt}
+            selected={selected}
+            select={select}
+          />
+        ) : (
+          <Rest replay={replay} rest={rest} />
+        )}
       </div>
     </div>
   );
 }
 
-function ReplayView({ replay }: Pick<PartProps, "replay">) {
+function ReplayView({ replay, rest }: RestProps) {
   const state = useReplay(replay.steps);
   return (
     <>
-      <Header replay={replay} state={state} />
+      <Header replay={replay} select={state.select} />
       {replay.steps.length === 0 ? (
         <Empty>This session has no steps to replay.</Empty>
       ) : (
-        <Steps replay={replay} state={state} />
+        <Steps replay={replay} state={state} rest={rest} />
       )}
     </>
   );
 }
+
+/** A link can open a step that is not among the first ones. */
+const WaitForStep = ({ replay, rest }: RestProps) => (
+  <>
+    <Header replay={replay} select={null} />
+    {rest.failed ? (
+      <Failed what="this step" onRetry={rest.reload} />
+    ) : (
+      <Loading what="this step" rows={8} />
+    )}
+  </>
+);
 
 export function ReplayPage({ id }: { readonly id: string }) {
   const { running } = useLive();
   // Only a session that still runs gets new steps.
   const follows = running?.some((session) => session.id === id) === true;
   const path = `/api/sessions/${encodeURIComponent(id)}`;
-  const state = useApi<SessionReplay>(path, follows);
+  const start = useApi<SessionReplay>(`${path}?part=start`, false);
+  const needsRest = start.data !== null && (follows || !isComplete(start.data));
+  const rest = useApi<SessionReplay>(needsRest ? path : null, follows);
   useEffect(
     () =>
       onKeys(({ key }) => {
@@ -224,11 +274,21 @@ export function ReplayPage({ id }: { readonly id: string }) {
       <p className="back">
         <Link to="/sessions">All sessions</Link>
       </p>
-      {state.missing ? (
+      {start.missing ? (
         <Empty>This session is not in the logs.</Empty>
       ) : (
-        <Loaded state={state} what="this session" rows={8}>
-          {(replay) => <ReplayView key={replay.id} replay={replay} />}
+        <Loaded state={start} what="this session" rows={8}>
+          {(first) => {
+            const replay = rest.data ?? first;
+            const isWaiting =
+              !isComplete(replay) &&
+              (stepInAddress() ?? 1) > replay.steps.length;
+            return isWaiting ? (
+              <WaitForStep replay={replay} rest={rest} />
+            ) : (
+              <ReplayView replay={replay} rest={rest} />
+            );
+          }}
         </Loaded>
       )}
     </>

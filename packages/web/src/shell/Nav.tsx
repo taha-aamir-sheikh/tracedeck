@@ -1,4 +1,3 @@
-import type { SummaryData } from "@tracedeck/core";
 import { count } from "../format.js";
 import { Link } from "../router.js";
 
@@ -6,12 +5,12 @@ interface NavProps {
   readonly path: string;
   /** Only matters on small screens, where the navigation is a menu. */
   readonly open: boolean;
-  readonly secrets: SummaryData["secrets"] | null;
+  /** How many different secrets are in the logs. */
+  readonly secrets: number | null;
   readonly onFollow: () => void;
 }
 
 export function Nav({ path, open, secrets, onFollow }: NavProps) {
-  const hidden = secrets?.reduce((total, secret) => total + secret.count, 0);
   const items = [
     ["/", "Overview", path === "/"],
     ["/sessions", "Sessions and replay", path.startsWith("/sessions")],
@@ -25,10 +24,10 @@ export function Nav({ path, open, secrets, onFollow }: NavProps) {
           <li key={to}>
             <Link to={to} current={current} onFollow={onFollow}>
               <span>{name}</span>
-              {to === "/shield" && hidden !== undefined && (
+              {to === "/shield" && secrets !== null && (
                 <span className="count">
-                  {count(hidden)}
-                  <span className="sr-only"> hidden</span>
+                  {count(secrets)}
+                  <span className="sr-only"> found</span>
                 </span>
               )}
             </Link>

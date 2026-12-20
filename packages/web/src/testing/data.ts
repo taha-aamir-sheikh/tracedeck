@@ -1,6 +1,8 @@
-import type { ReplayStep, SummaryData } from "@tracedeck/core";
+import type { PlanLimits, ReplayStep, SummaryData } from "@tracedeck/core";
 import type {
+  ConfigReply,
   RunningSession,
+  SecretReport,
   SessionReplay,
   SessionRow,
 } from "@tracedeck/server";
@@ -137,6 +139,7 @@ export const step = (more: Partial<ReplayStep> = {}): ReplayStep => ({
 export const replay = (more: Partial<SessionReplay> = {}): SessionReplay => ({
   ...session(),
   steps: [step({ title: "Fix the cart", text: "Fix the cart" })],
+  totalSteps: more.steps?.length ?? 1,
   ...more,
 });
 
@@ -153,6 +156,60 @@ export const running = (
   startedAt: "2026-01-14T12:32:00.000Z",
   durationMs: 5_700_000,
   lastActiveAt: "2026-01-14T14:07:00.000Z",
+  ...more,
+});
+
+export const limits = (more: Partial<PlanLimits> = {}): PlanLimits => ({
+  coverage: "This PC's Claude Code usage only",
+  plan: "pro",
+  now: "2026-01-14T14:08:00.000Z",
+  since: "2025-12-31T14:08:00.000Z",
+  fiveHour: { usualUsd: 40, lowUsd: 31, highUsd: 52, hits: 6 },
+  weekly: { usualUsd: null, lowUsd: null, highUsd: null, hits: 0 },
+  openWindow: { end: "2026-01-14T16:20:00.000Z", usedUsd: 20 },
+  week: { start: "2026-01-12", usedUsd: 58, averageDayUsd: 14, pace: 1.8 },
+  windows: [
+    { ...openWindow(), limitReached: false },
+    {
+      start: "2026-01-13T08:00:00.000Z",
+      end: "2026-01-13T13:00:00.000Z",
+      source: "logged",
+      usage: usage(41),
+      limitReached: true,
+    },
+  ],
+  ...more,
+});
+
+export const config = (more: Partial<ConfigReply> = {}): ConfigReply => ({
+  plan: "pro",
+  alerts: {
+    limitOn: true,
+    limitPercent: 80,
+    paceOn: true,
+    paceMultiple: 2,
+    notify: false,
+  },
+  planPrices: { pro: 20, max: 100, ultra: 200 },
+  csrf: "csrf-token",
+  ...more,
+});
+
+export const secret = (more: Partial<SecretReport> = {}): SecretReport => ({
+  type: "aws-key",
+  preview: "AKIA••••••••Q7",
+  count: 3,
+  sessions: 2,
+  firstSeen: "2026-01-10T09:00:00.000Z",
+  lastSeen: "2026-01-13T09:00:00.000Z",
+  places: ["1", "2", "3", "4"].map((number) => ({
+    sessionId: `session-${number}`,
+    project: "storefront",
+    file: `-home-robin-acme-storefront/session-${number}.jsonl`,
+    path: `/home/robin/.claude/projects/-home-robin-acme-storefront/session-${number}.jsonl`,
+    step: 1200 + Number(number),
+    count: 1,
+  })),
   ...more,
 });
 

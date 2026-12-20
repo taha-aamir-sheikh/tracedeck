@@ -57,3 +57,6 @@ export const dateTime = (at: string): string =>
       minute: "2-digit",
     }),
   );
+
+export const day = (at: number): string =>
+  new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });

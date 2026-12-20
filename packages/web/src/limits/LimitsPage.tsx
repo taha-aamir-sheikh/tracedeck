@@ -1,0 +1,199 @@
+import type { LearnedLimit, PlanLimits, SummaryData } from "@tracedeck/core";
+import type { ConfigReply } from "@tracedeck/server";
+import type { Loadable, Range } from "../api.js";
+import { WindowBars } from "../charts/WindowBars.js";
+import type { Settings } from "../config.js";
+import { count, times, usd } from "../format.js";
+import { RANGE_NAMES } from "../overview/ValuePanel.js";
+import { Empty, Loaded, Loading, Section } from "../ui.js";
+import { AlertSettings } from "./AlertSettings.js";
+
+const PLANS = [
+  ["pro", "Pro"],
+  ["max", "Max"],
+  ["ultra", "Ultra"],
+  ["api", "API"],
+] as const;
+
+interface PlanPickerProps {
+  readonly config: ConfigReply;
+  readonly save: Settings["save"];
+}
+
+const PlanPicker = ({ config, save }: PlanPickerProps) => (
+  <fieldset className="plans">
+    <legend className="sr-only">Your plan</legend>
+    {PLANS.map(([plan, name]) => {
+      const price = config.planPrices[plan];
+      return (
+        <label key={plan}>
+          <input
+            type="radio"
+            name="plan"
+            checked={config.plan === plan}
+            onChange={() => {
+              save({ ...config, plan });
+            }}
+          />
+          <span>{name}</span>
+          <span className="note">
+            {price === undefined ? "Pay per use" : `$${price} a month`}
+          </span>
+        </label>
+      );
+    })}
+  </fieldset>
+);
+
+interface MultipleProps {
+  readonly summary: SummaryData;
+  readonly range: Range;
+}
+
+/** The same multiple as on the overview, so a new plan shows its effect at once. */
+const Multiple = ({ summary, range }: MultipleProps) => (
+  <p className="multiple">
+    {summary.planMultiple === null
+      ? `${usd(summary.totals.usage.valueUsd)} at API prices, ${RANGE_NAMES[range]}`
+      : `≈ ${times(summary.planMultiple)} the price of this plan, ${RANGE_NAMES[range]}`}
+  </p>
+);
+
+interface LimitProps {
+  readonly name: string;
+  readonly limit: LearnedLimit;
+}
+
+function Limit({ name, limit }: LimitProps) {
+  const { usualUsd, lowUsd, highUsd, hits } = limit;
+  return (
+    <div>
+      <dt>{name}</dt>
+      {usualUsd === null || lowUsd === null || highUsd === null ? (
+        <dd>Not enough data yet</dd>
+      ) : (
+        <>
+          <dd className="accent">{usd(usualUsd)}</dd>
+          <dd className="limit-source">
+            median of {hits} {hits === 1 ? "hit" : "hits"}
+            {hits > 1 && `, from ${usd(lowUsd)} to ${usd(highUsd)}`}
+          </dd>
+        </>
+      )}
+    </div>
+  );
+}
+
+function History({ limits }: { readonly limits: PlanLimits }) {
+  const { windows, since, now, fiveHour } = limits;
+  if (windows.length === 0) return <Empty>No usage in the last 14 days.</Empty>;
+  return (
+    <>
+      <WindowBars
+        windows={windows}
+        since={since}
+        now={now}
+        usualUsd={fiveHour.usualUsd}
+      />
+      <p className="chart-legend">
+        <span className="window-key">one 5-hour window</span>
+        <span className="reached-key">limit reached</span>
+        {fiveHour.usualUsd !== null && (
+          <span className="usual-key">
+            usual limit {usd(fiveHour.usualUsd)}
+          </span>
+        )}
+      </p>
+    </>
+  );
+}
+
+function historyNote({ windows }: PlanLimits): string {
+  const reached = windows.filter(({ limitReached }) => limitReached).length;
+  return `Last 14 days · ${count(windows.length)} windows · ${count(reached)} reached the limit`;
+}
+
+interface LimitsPageProps {
+  readonly limits: Loadable<PlanLimits>;
+  readonly summary: Loadable<SummaryData>;
+  readonly range: Range;
+  readonly settings: Settings;
+}
+
+export function LimitsPage(props: LimitsPageProps) {
+  const { limits, summary, range, settings } = props;
+  const { config, failedToLoad, failedToSave, save } = settings;
+  return (
+    <>
+      <div className="title-row">
+        <h1>Plan and limits</h1>
+        <p className="status-line">All projects on this PC</p>
+      </div>
+      <Section
+        title="Your plan"
+        note="Claude Code does not log it, so choose it here"
+      >
+        {config && <PlanPicker config={config} save={save} />}
+        {!config && failedToLoad && (
+          <Empty>Could not load your settings.</Empty>
+        )}
+        {!config && !failedToLoad && <Loading what="your plan" rows={2} />}
+        {summary.data && <Multiple summary={summary.data} range={range} />}
+        {failedToSave && (
+          <p className="danger" role="alert">
+            Could not save. Check that TraceDeck is still running and can write
+            ~/.tracedeck/config.json.
+          </p>
+        )}
+      </Section>
+      <div className="panel hero limits">
+        <Section
+          title="5-hour windows"
+          note={limits.data ? historyNote(limits.data) : undefined}
+        >
+          <Loaded state={limits} what="your windows" rows={6}>
+            {(data) => <History limits={data} />}
+          </Loaded>
+        </Section>
+        <Section title="Learned limits">
+          <Loaded state={limits} what="your limits" rows={4}>
+            {({ fiveHour, weekly }) => (
+              <dl className="facts">
+                <Limit name="Usual 5-hour limit" limit={fiveHour} />
+                <Limit name="Usual weekly limit" limit={weekly} />
+              </dl>
+            )}
+          </Loaded>
+        </Section>
+      </div>
+      <div className="columns">
+        <Section title="Alerts">
+          {config ? (
+            <AlertSettings
+              alerts={config.alerts}
+              save={(alerts) => {
+                save({ ...config, alerts });
+              }}
+            />
+          ) : (
+            <Loading what="your alerts" />
+          )}
+        </Section>
+        <Section title="How exact is this?">
+          <div className="about">
+            <p>
+              Claude’s limits are shared with Claude on the web and your other
+              devices, and Anthropic does not publish them as numbers.
+            </p>
+            <p>
+              These are estimates from this PC’s Claude Code logs, in what the
+              same tokens would cost on the API. A limit counts as learned once
+              the logs show that you hit it.
+            </p>
+            <p>Your exact usage is in Claude, under Settings &gt; Usage.</p>
+          </div>
+        </Section>
+      </div>
+    </>
+  );
+}

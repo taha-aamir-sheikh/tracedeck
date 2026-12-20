@@ -151,9 +151,11 @@ interface CopyButtonProps {
   readonly text: () => string;
   /** Shown when the browser does not allow copying. */
   readonly onFailure: string;
+  readonly disabled?: boolean;
 }
 
-export function CopyButton({ label, text, onFailure }: CopyButtonProps) {
+export function CopyButton(props: CopyButtonProps) {
+  const { label, text, onFailure, disabled = false } = props;
   const [result, setResult] = useState<string | null>(null);
   const copy = (): void => {
     navigator.clipboard.writeText(text()).then(
@@ -166,7 +168,7 @@ export function CopyButton({ label, text, onFailure }: CopyButtonProps) {
     );
   };
   return (
-    <button type="button" onClick={copy} aria-live="polite">
+    <button type="button" disabled={disabled} onClick={copy} aria-live="polite">
       {result ?? label}
     </button>
   );

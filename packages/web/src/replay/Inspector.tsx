@@ -4,7 +4,13 @@ import type { ReactNode } from "react";
 import { compact, count } from "../format.js";
 import { LogText, useNames } from "../names.js";
 import { DiffView } from "./DiffView.js";
-import { fileName, newTokens, offset, type TimelineRow } from "./steps.js";
+import {
+  fileName,
+  isComplete,
+  newTokens,
+  offset,
+  type TimelineRow,
+} from "./steps.js";
 
 interface PartProps {
   readonly name: string;
@@ -87,7 +93,9 @@ function ErrorDetails({ step, replay, select }: StepProps) {
           <Part name="Worked again in">
             {fix === null ? (
               <p className="note">
-                No later step. It was not run again, or failed again.
+                {isComplete(replay)
+                  ? "No later step. It was not run again, or failed again."
+                  : "Not known until all steps have loaded."}
               </p>
             ) : (
               <StepLink number={fix} replay={replay} select={select} />
@@ -180,7 +188,7 @@ export function Inspector(props: InspectorProps) {
     <section className="inspector" aria-label="Selected step" tabIndex={0}>
       <header>
         <h2>
-          Step {count(selected)} of {count(steps.length)}
+          Step {count(selected)} of {count(replay.totalSteps)}
         </h2>
         <p className="status-line">
           <span className={`tag ${step.kind}`}>{step.kind}</span>{" "}
