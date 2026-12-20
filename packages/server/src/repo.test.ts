@@ -51,6 +51,8 @@ describe("findRepoRoot", () => {
       "//server/share/app",
       "/net/server/app",
       "/Network/Servers/app",
+      "C:\\work\\\u{10FFFF}",
+      "/work/\u{10FFFF}/app",
       "..",
       "",
       "\0",
