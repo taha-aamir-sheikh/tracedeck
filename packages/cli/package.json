@@ -11,6 +11,7 @@
     "tracedeck": "./dist/main.js"
   },
   "dependencies": {
-    "@tracedeck/core": "workspace:*"
+    "@tracedeck/core": "workspace:*",
+    "@tracedeck/server": "workspace:*"
   }
 }

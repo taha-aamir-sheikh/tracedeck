@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { readCache } from "./cache.js";
+import { HELP } from "./args.js";
 import { progressLine, run } from "./run.js";
 
 const NOW = Date.UTC(2026, 0, 7, 12);
@@ -74,11 +74,13 @@ async function cli(
   let err = "";
   const code = await run(args, {
     home,
-    now: NOW,
+    now: () => NOW,
     timeZone: "UTC",
     out: (text) => (out += text),
     err: (text) => (err += text),
     showProgress: false,
+    openBrowser: () => Promise.resolve(false),
+    stopped: () => Promise.resolve(),
   });
   return { code, out, err };
 }
@@ -101,6 +103,11 @@ async function sessions(...args: string[]): Promise<SessionsJson> {
 
 const output = async (): Promise<number | undefined> =>
   (await sessions()).sessions[0]?.tokens.output;
+
+async function cacheEntries(): Promise<unknown> {
+  const [, entries = ""] = (await readFile(cachePath, "utf8")).split("\n");
+  return JSON.parse(entries);
+}
 
 describe("commands", () => {
   test.each(["summary", "sessions", "windows"])(
@@ -147,13 +154,19 @@ describe("commands", () => {
   });
 
   test("explains wrong usage", async () => {
-    expect((await cli()).out).toContain("Usage: tracedeck");
-    expect((await cli("--help")).code).toBe(0);
+    expect(await cli("--help")).toMatchObject({
+      code: 0,
+      out: HELP,
+    });
     for (const args of [
       ["nope"],
       ["summary", "--days", "0"],
       ["summary", "--nope"],
       ["summary", "x"],
+      ["summary", "--port", "5000"],
+      ["--days", "3"],
+      ["--port", "80"],
+      ["--port", "x"],
     ]) {
       const { code, out, err } = await cli(...args);
       expect({ code, out }).toEqual({ code: 2, out: "" });
@@ -222,8 +235,9 @@ describe("cache", () => {
   test("reads only the new part of a log that grew", async () => {
     await write(log, reply("a") + reply("b").slice(0, 40));
     expect(await output()).toBe(50_000);
-    const { offset } = [...(await readCache(cachePath)).values()][0] ?? {};
-    expect(offset).toBe(reply("a").length);
+    expect(await cacheEntries()).toMatchObject([
+      [expect.anything(), { offset: reply("a").length }],
+    ]);
     await appendFile(log, reply("b").slice(40));
     expect(await output()).toBe(100_000);
   });
@@ -243,7 +257,7 @@ describe("cache", () => {
     expect((await sessions()).sessions).toHaveLength(2);
     await rm(log);
     expect((await sessions()).sessions).toHaveLength(1);
-    expect((await readCache(cachePath)).size).toBe(1);
+    expect(await cacheEntries()).toHaveLength(1);
   });
 
   test("ignores a damaged or older cache and rebuilds it", async () => {
