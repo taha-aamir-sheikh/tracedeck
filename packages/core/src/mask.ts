@@ -1,4 +1,4 @@
-import type { ProjectUse } from "@tracedeck/core";
+import type { ProjectUse } from "./summaryData.js";
 
 export type Place = Pick<ProjectUse, "project" | "folder">;
 
@@ -25,7 +25,8 @@ const DRIVE = String.raw`(?:[a-z]:|[\\/](?:mnt[\\/])?[a-z](?=[\\/]))`;
 const WORD_START = String.raw`(?:(?<![\p{L}\p{N}])|(?<=\\[nrt]))`;
 const WORD_END = String.raw`(?![\p{L}\p{N}])`;
 const LINK = String.raw`[a-z][a-z+.-]{0,20}:\/\/[^\s"'\x60<>]+`;
-const OTHER_PATH = String.raw`(?<![\p{L}\p{N}_.:\\/])(?:(?:~|[a-z]:)(?:${SLASH}${PART})+|(?:${SLASH}${PART}){2,})`;
+/** Titles already show long paths as "…/src/cart.ts". */
+const OTHER_PATH = String.raw`(?<![\p{L}\p{N}_.:\\/])…?(?:(?:~|[a-z]:)(?:${SLASH}${PART})+|(?:${SLASH}${PART}){2,})`;
 
 const escape = (text: string): string =>
   text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");

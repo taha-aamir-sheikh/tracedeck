@@ -34,7 +34,7 @@ const STEPS = [
   step({ kind: "reply", title: "Done", text: "Done [hidden:jwt]" }),
 ];
 
-let answer: () => Promise<Response>;
+let answer: (path: string) => Promise<Response>;
 const page = async (): Promise<void> => {
   show(<ReplayPage id="session-1" />);
   await screen.findByRole("heading", { level: 1 });
@@ -55,7 +55,7 @@ const press = (key: string): void => {
 beforeEach(() => {
   history.replaceState(null, "", "/sessions/session-1");
   answer = () => Promise.resolve(Response.json(replay({ steps: STEPS })));
-  vi.stubGlobal("fetch", () => answer());
+  vi.stubGlobal("fetch", (path: string) => answer(path));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -197,5 +197,56 @@ describe("ReplayPage", () => {
     history.replaceState(null, "", `/sessions/session-1${hash}`);
     await page();
     expect(text()).toContain(`Step ${number} of 9`);
+  });
+});
+
+describe("a long session", () => {
+  const FIRST = STEPS.slice(0, 3);
+  const isStart = (path: string): boolean => path.endsWith("?part=start");
+  let sendRest: () => void;
+
+  beforeEach(() => {
+    const rest = new Promise<Response>((resolve) => {
+      sendRest = () => {
+        resolve(Response.json(replay({ steps: STEPS })));
+      };
+    });
+    answer = (path) =>
+      isStart(path)
+        ? Promise.resolve(
+            Response.json(replay({ steps: FIRST, totalSteps: STEPS.length })),
+          )
+        : rest;
+  });
+
+  test("shows its first steps at once, then the filters and scrubber of all steps", async () => {
+    show(<ReplayPage id="session-1" />);
+    await screen.findByText(`Loading all ${STEPS.length} steps`);
+    // Two reads in a row share a line.
+    expect(document.querySelectorAll(".step")).toHaveLength(2);
+    const errors = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Errors",
+    });
+    expect(errors.disabled).toBe(true);
+    expect(screen.queryByRole("slider")).toBeNull();
+    const second = document.querySelectorAll(".step")[1];
+    if (second) fireEvent.click(second);
+    sendRest();
+    const slider = await screen.findByRole<HTMLInputElement>("slider");
+    expect(slider.max).toBe(String(STEPS.length));
+    // The step that was opened meanwhile stays open.
+    expect(slider.value).toBe("2");
+    expect(errors.disabled).toBe(false);
+  });
+
+  test("a link to a later step waits for it", async () => {
+    history.replaceState(null, "", `#step-${STEPS.length}`);
+    show(<ReplayPage id="session-1" />);
+    await screen.findByText("Loading this step");
+    expect(location.hash).toBe(`#step-${STEPS.length}`);
+    sendRest();
+    await screen.findByRole("heading", {
+      name: `Step ${STEPS.length} of ${STEPS.length}`,
+    });
   });
 });

@@ -1,9 +1,16 @@
 import { join } from "node:path";
-import { buildSessions, type Session } from "@tracedeck/core";
+import {
+  buildSessions,
+  planLimits,
+  reportQuery,
+  type Session,
+} from "@tracedeck/core";
 import { readCache, writeCache, type CacheEntry } from "./cache.js";
-import { loadPlan, type Plan } from "./config.js";
+import { loadConfig, saveConfig, type Config, type Plan } from "./config.js";
 import { loadLogs, type LoadedLogs, type OnProgress } from "./logs.js";
+import { writePrivateFile } from "./privateFile.js";
 import { cachedRepoRoot } from "./repo.js";
+import { statusPath, type SavedStatus } from "./status.js";
 
 export interface StoreOptions {
   readonly home: string;
@@ -21,28 +28,35 @@ export interface SessionLog {
 
 const SAVE_EVERY_MS = 60_000;
 
+const pathsIn = (home: string) => ({
+  projects: join(home, ".claude", "projects"),
+  cache: join(home, ".tracedeck", "cache.json"),
+  config: join(home, ".tracedeck", "config.json"),
+  status: statusPath(home),
+});
+
 /** Holds everything read from the logs, and reads only what is new on each refresh. */
 export class LogStore {
   readonly projects: string;
-  readonly plan: Plan;
   readonly unreadable: number;
+  readonly #configPath: string;
   readonly #cachePath: string;
+  readonly #statusPath: string;
   readonly #repoRootOf = cachedRepoRoot();
+  #config: Config;
   #logs: LoadedLogs;
   #sessions: readonly Session[];
   #savedAt = Date.now();
   #unsaved: boolean;
 
-  private constructor(
-    projects: string,
-    cachePath: string,
-    plan: Plan,
-    logs: LoadedLogs,
-  ) {
-    this.projects = projects;
-    this.plan = plan;
+  private constructor(home: string, config: Config, logs: LoadedLogs) {
+    const paths = pathsIn(home);
+    this.projects = paths.projects;
     this.unreadable = logs.unreadable;
-    this.#cachePath = cachePath;
+    this.#configPath = paths.config;
+    this.#cachePath = paths.cache;
+    this.#statusPath = paths.status;
+    this.#config = config;
     this.#logs = logs;
     this.#unsaved = logs.changed;
     this.#sessions = buildSessions(logs.summaries, this.#repoRootOf);
@@ -51,16 +65,29 @@ export class LogStore {
   /** Returns null when there is no logs folder. */
   static async open(options: StoreOptions): Promise<LogStore | null> {
     const { home, onProgress, warn } = options;
-    const projects = join(home, ".claude", "projects");
-    const cachePath = join(home, ".tracedeck", "cache.json");
-    const plan = await loadPlan(join(home, ".tracedeck", "config.json"), warn);
+    const paths = pathsIn(home);
+    const config = await loadConfig(paths.config, warn);
     try {
-      const cache = await readCache(cachePath);
-      const logs = await loadLogs(projects, cache, onProgress);
-      return new LogStore(projects, cachePath, plan, logs);
+      const cache = await readCache(paths.cache);
+      const logs = await loadLogs(paths.projects, cache, onProgress);
+      return new LogStore(home, config, logs);
     } catch {
       return null;
     }
+  }
+
+  get config(): Config {
+    return this.#config;
+  }
+
+  get plan(): Plan {
+    return this.#config.plan;
+  }
+
+  /** The only setting a page can change. Nothing changes if the file cannot be written. */
+  async setConfig(config: Config): Promise<void> {
+    await saveConfig(this.#configPath, config);
+    this.#config = config;
   }
 
   get sessions(): readonly Session[] {
@@ -95,9 +122,31 @@ export class LogStore {
   }
 
   async save(): Promise<void> {
+    await this.#saveStatus(Date.now());
     if (!this.#unsaved) return;
     this.#savedAt = Date.now();
     await writeCache(this.#cachePath, this.#logs.cache);
     this.#unsaved = false;
+  }
+
+  async #saveStatus(now: number): Promise<void> {
+    const { openWindow, fiveHour } = planLimits(
+      reportQuery(this.#sessions, {
+        days: 1,
+        matchesProject: () => true,
+        plan: this.plan,
+        now,
+        timeZone: "UTC",
+      }),
+    );
+    const status: SavedStatus | null =
+      openWindow && fiveHour.usualUsd !== null
+        ? {
+            savedAt: now,
+            windowEnd: Date.parse(openWindow.end),
+            windowShare: openWindow.usedUsd / fiveHour.usualUsd,
+          }
+        : null;
+    await writePrivateFile(this.#statusPath, JSON.stringify(status));
   }
 }

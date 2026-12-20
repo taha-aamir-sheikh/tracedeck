@@ -1,18 +1,22 @@
 import { asCount, asRecord, asString, asTime, type Json } from "./json.js";
 import { EMPTY_CARRY, MAX_ROW_BYTES, splitRows } from "./lines.js";
-import { countSecrets } from "./redact.js";
+import { beginsStep, partsOf, type RowPart } from "./parts.js";
 import {
   blocksOf,
   changedFile,
   readRow,
   replyTokens,
-  shownText,
+  searchable,
+  sideText,
+  textOf,
   typedTexts,
   wasDenied,
   withoutTags,
   type LogRow,
 } from "./rows.js";
+import { maskedSecrets, secretKey, type MaskedSecret } from "./secrets.js";
 import { IDLE_MS, type Span } from "./spans.js";
+import { rowKey, type StepRef, type StepRow } from "./stepIndex.js";
 import type { Tokens } from "./tokens.js";
 
 /** One model reply. A reply is logged as several rows that repeat the same usage. */
@@ -47,28 +51,36 @@ export interface LimitHit {
   readonly resetsAt: number | null;
 }
 
-/** Secrets of one type that were found in one row. The secrets themselves are not kept. */
-export interface HiddenSecrets {
+/** A secret that was found in one row. */
+export interface HiddenSecret extends MaskedSecret {
   readonly id: string;
   readonly at: number;
-  readonly type: string;
-  readonly count: number;
+  /** The replay step that shows it, or null before the first step. */
+  readonly step: StepRef | null;
+}
+
+interface OpenTool {
+  readonly name: string;
+  readonly step: StepRef;
 }
 
 /** Everything kept from one log file. It is plain JSON and holds no prompt text or code. */
 export interface FileSummary {
   readonly sessionId: string;
   readonly folder: string;
+  /** The log file, as its path inside the projects folder. */
+  readonly file: string;
   readonly cwds: readonly (readonly [cwd: string, rows: number])[];
   readonly spans: readonly Span[];
   readonly calls: readonly Call[];
   readonly prompts: readonly Prompt[];
   readonly errors: readonly SessionError[];
   readonly limits: readonly LimitHit[];
-  readonly secrets: readonly HiddenSecrets[];
+  readonly secrets: readonly HiddenSecret[];
   readonly filesTouched: readonly string[];
-  /** Tool calls still waiting for a result, as [id, tool name]. */
-  readonly openTools: readonly (readonly [id: string, tool: string])[];
+  readonly steps: readonly StepRow[];
+  /** Tool calls still waiting for a result. */
+  readonly openTools: readonly (readonly [id: string, tool: OpenTool])[];
   readonly streaks: readonly (readonly [tool: string, failures: number])[];
   readonly skippedRows: number;
 }
@@ -76,9 +88,11 @@ export interface FileSummary {
 export const emptySummary = (
   sessionId: string,
   folder: string,
+  file: string,
 ): FileSummary => ({
   sessionId,
   folder,
+  file,
   cwds: [],
   spans: [],
   calls: [],
@@ -87,6 +101,7 @@ export const emptySummary = (
   limits: [],
   secrets: [],
   filesTouched: [],
+  steps: [],
   openTools: [],
   streaks: [],
   skippedRows: 0,
@@ -99,9 +114,10 @@ interface Draft {
   readonly prompts: Prompt[];
   readonly errors: SessionError[];
   readonly limits: LimitHit[];
-  readonly secrets: HiddenSecrets[];
+  readonly secrets: HiddenSecret[];
   readonly filesTouched: Set<string>;
-  readonly openTools: Map<string, string>;
+  readonly steps: StepRow[];
+  readonly openTools: Map<string, OpenTool>;
   readonly streaks: Map<string, number>;
   skippedRows: number;
 }
@@ -118,7 +134,71 @@ function addActivity(draft: Draft, at: number): void {
   }
 }
 
-function addAssistantRow(draft: Draft, logRow: LogRow): void {
+/** A part of a row, and the replay step that shows it. */
+interface PlacedPart {
+  readonly part: RowPart;
+  readonly step: StepRef | null;
+}
+
+function lastStep({ steps }: Draft): StepRef | null {
+  const last = steps.at(-1);
+  return last ? [last[1], last[2] - 1] : null;
+}
+
+function placeParts(draft: Draft, row: LogRow): PlacedPart[] {
+  const key = rowKey(row.id);
+  let steps = 0;
+  const placed = partsOf(row).map((part): PlacedPart => {
+    if (part.kind === "result" && !beginsStep(part)) {
+      const id = asString(part.result["tool_use_id"]) ?? "";
+      return { part, step: draft.openTools.get(id)?.step ?? lastStep(draft) };
+    }
+    steps += 1;
+    return { part, step: [key, steps - 1] };
+  });
+  if (steps > 0) draft.steps.push([row.at, key, steps]);
+  return placed;
+}
+
+function partText(part: RowPart): string {
+  if (part.kind === "tool") return searchable(part.tool["input"]);
+  return part.kind === "result" ? textOf(part.result["content"]) : part.text;
+}
+
+/** Notes every secret in a row, also those that only its details hold. */
+function addSecrets(
+  draft: Draft,
+  row: LogRow,
+  parts: readonly PlacedPart[],
+  before: StepRef | null,
+): void {
+  const found = new Map<string, HiddenSecret>();
+  const add = (secret: MaskedSecret, step: StepRef | null): void => {
+    const key = secretKey(secret);
+    const known = found.get(key);
+    found.set(key, {
+      ...secret,
+      id: `${row.id}:${key}`,
+      at: row.at,
+      count: secret.count + (known?.count ?? 0),
+      step: known ? known.step : step,
+    });
+  };
+  for (const { part, step } of parts)
+    for (const secret of maskedSecrets(partText(part))) add(secret, step);
+  // Details mostly repeat what is shown, so what is known by now is not counted again.
+  const isKnown = new Set(found.keys());
+  for (const secret of maskedSecrets(sideText(row)))
+    if (!isKnown.has(secretKey(secret)))
+      add(secret, parts[0] ? parts[0].step : before);
+  draft.secrets.push(...found.values());
+}
+
+function addAssistantRow(
+  draft: Draft,
+  logRow: LogRow,
+  parts: readonly PlacedPart[],
+): void {
   const { id, at, json: row } = logRow;
   if (row["error"] === "rate_limit") {
     const quota = asRecord(row["quotaLimits"]);
@@ -138,12 +218,15 @@ function addAssistantRow(draft: Draft, logRow: LogRow): void {
   const model = asString(message["model"]);
   if (!callId || !model || model === "<synthetic>") return;
 
-  const tools = blocksOf(logRow, "tool_use");
-  for (const tool of tools) {
+  let toolCalls = 0;
+  for (const { part, step } of parts) {
+    if (part.kind !== "tool") continue;
+    const { tool } = part;
+    toolCalls += 1;
     const toolId = asString(tool["id"]);
     const name = asString(tool["name"]);
-    if (!toolId || !name) continue;
-    draft.openTools.set(toolId, name);
+    if (!toolId || !name || !step) continue;
+    draft.openTools.set(toolId, { name, step });
     const file = changedFile(tool);
     if (file) draft.filesTouched.add(file);
   }
@@ -153,7 +236,7 @@ function addAssistantRow(draft: Draft, logRow: LogRow): void {
     at: known?.at ?? at,
     model,
     tokens: known?.tokens ?? replyTokens(logRow),
-    toolCalls: (known?.toolCalls ?? 0) + tools.length,
+    toolCalls: (known?.toolCalls ?? 0) + toolCalls,
     plugin: known?.plugin ?? asString(row["attributionPlugin"]),
   });
 }
@@ -161,7 +244,7 @@ function addAssistantRow(draft: Draft, logRow: LogRow): void {
 function addToolResults(draft: Draft, row: LogRow, results: Json[]): void {
   for (const result of results) {
     const toolId = asString(result["tool_use_id"]) ?? "";
-    const tool = draft.openTools.get(toolId) ?? "unknown";
+    const tool = draft.openTools.get(toolId)?.name ?? "unknown";
     draft.openTools.delete(toolId);
     if (result["is_error"] !== true) {
       draft.streaks.delete(tool);
@@ -202,12 +285,14 @@ function addRow(draft: Draft, bytes: Uint8Array): void {
     draft.skippedRows += 1;
     return;
   }
+  const before = lastStep(draft);
+  const parts = placeParts(draft, row);
+  addSecrets(draft, row, parts, before);
+  if (row.type === "attachment") return;
   addActivity(draft, row.at);
   const cwd = asString(row.json["cwd"]);
   if (cwd) draft.cwds.set(cwd, (draft.cwds.get(cwd) ?? 0) + 1);
-  for (const [type, count] of countSecrets(shownText(row)))
-    draft.secrets.push({ id: `${row.id}:${type}`, at: row.at, type, count });
-  if (row.type === "assistant") addAssistantRow(draft, row);
+  if (row.type === "assistant") addAssistantRow(draft, row, parts);
   if (row.type === "user") addUserRow(draft, row);
 }
 
@@ -229,6 +314,7 @@ export async function summarize(
     limits: [...previous.limits],
     secrets: [...previous.secrets],
     filesTouched: new Set(previous.filesTouched),
+    steps: [...previous.steps],
     openTools: new Map(previous.openTools),
     streaks: new Map(previous.streaks),
     skippedRows: previous.skippedRows,
@@ -245,6 +331,7 @@ export async function summarize(
   const summary: FileSummary = {
     sessionId: previous.sessionId,
     folder: previous.folder,
+    file: previous.file,
     cwds: [...draft.cwds],
     spans: draft.spans,
     calls: [...draft.calls.values()],
@@ -253,6 +340,7 @@ export async function summarize(
     limits: draft.limits,
     secrets: draft.secrets,
     filesTouched: [...draft.filesTouched],
+    steps: draft.steps,
     openTools: [...draft.openTools],
     streaks: [...draft.streaks],
     skippedRows: draft.skippedRows,

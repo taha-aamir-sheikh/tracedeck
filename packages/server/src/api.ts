@@ -1,18 +1,26 @@
+import { join } from "node:path";
 import {
-  limitsData,
+  dailyData,
+  planLimits,
+  PRICING,
   projectsData,
   redact,
   redactDeep,
   replaySteps,
   reportQuery,
+  secretsData,
   sessionData,
   sessionsData,
+  stepsStart,
   summaryData,
   windowsData,
   type ReplayStep,
   type ReportQuery,
+  type SecretFinding,
+  type SecretPlace,
   type SessionData,
 } from "@tracedeck/core";
+import type { Config } from "./config.js";
 import { readBytes } from "./logs.js";
 import type { PromptReader } from "./prompts.js";
 import { isRunning } from "./running.js";
@@ -25,10 +33,13 @@ export interface ApiSource {
   readonly prompts: PromptReader;
   readonly now: number;
   readonly timeZone: string;
+  readonly csrf: string;
+  /** Says that nobody waits for the answer any more. */
+  readonly gone: AbortSignal;
 }
 
 export interface SessionRow extends SessionData {
-  /** The first prompt, shortened. */
+  /** The first sentence of the first prompt. */
   readonly title: string | null;
   readonly running: boolean;
 }
@@ -42,6 +53,19 @@ export interface SessionList {
 
 export interface SessionReplay extends SessionRow {
   readonly steps: readonly ReplayStep[];
+  /** Larger than the number of `steps` if those are only the first ones. */
+  readonly totalSteps: number;
+}
+
+export interface ConfigReply extends Config {
+  /** USD per month. */
+  readonly planPrices: Readonly<Record<string, number>>;
+  /** Has to be sent back with every change. */
+  readonly csrf: string;
+}
+
+export interface SecretReport extends Omit<SecretFinding, "places"> {
+  readonly places: readonly (SecretPlace & { readonly path: string })[];
 }
 
 interface Report {
@@ -53,14 +77,17 @@ interface Report {
   ) => unknown;
 }
 
+export const CONFIG_PATH = "/api/config";
 const MAX_DAYS = 3650;
+/** Enough to fill the first screen, and found within the first megabytes of a log. */
+const FIRST_STEPS = 200;
 const SESSION_PATH = /^\/api\/sessions\/([^/]+)$/;
 
 async function rowOf(
-  { prompts, now }: ApiSource,
+  { prompts, now }: Pick<ApiSource, "prompts" | "now">,
   session: SessionData,
 ): Promise<SessionRow> {
-  const title = await prompts.first(session.id);
+  const title = await prompts.title(session.id);
   return {
     ...session,
     title,
@@ -68,10 +95,10 @@ async function rowOf(
   };
 }
 
-async function listSessions(
+export async function listSessions(
   query: ReportQuery,
-  source: ApiSource,
-  search: string,
+  source: Pick<ApiSource, "prompts" | "now">,
+  search = "",
 ): Promise<SessionList> {
   const data = sessionsData(query);
   const rows: SessionRow[] = [];
@@ -88,11 +115,25 @@ async function listSessions(
   return { ...data, sessions };
 }
 
+const listSecrets = (
+  query: ReportQuery,
+  { store }: ApiSource,
+): SecretReport[] =>
+  secretsData(query).map((finding) => ({
+    ...finding,
+    places: finding.places.map((place) => ({
+      ...place,
+      path: join(store.projects, ...place.file.split("/")),
+    })),
+  }));
+
 const REPORTS: ReadonlyMap<string, Report> = new Map<string, Report>([
   ["/api/summary", { defaultDays: 30, read: summaryData }],
   ["/api/projects", { defaultDays: 30, read: projectsData }],
   ["/api/windows", { defaultDays: 7, read: windowsData }],
-  ["/api/limits", { defaultDays: 30, read: limitsData }],
+  ["/api/daily", { defaultDays: 30, read: dailyData }],
+  ["/api/limits", { defaultDays: 14, read: planLimits }],
+  ["/api/secrets", { defaultDays: MAX_DAYS, read: listSecrets }],
   ["/api/sessions", { defaultDays: 7, read: listSessions }],
 ]);
 
@@ -109,15 +150,32 @@ function readDays(text: string | null, fallback: number): number | "today" {
 async function readSession(
   source: ApiSource,
   id: string,
+  onlyStart: boolean,
 ): Promise<SessionReplay | null> {
   const { store } = source;
   const session = store.sessions.find((known) => known.id === id);
   if (!session) return null;
+  const { until, total } = stepsStart(session.logs, FIRST_STEPS);
+  const last = onlyStart && until !== null ? until : Infinity;
+  const logs = store
+    .logsOf(id)
+    .filter(({ summary }) => (summary.steps[0]?.[0] ?? 0) <= last);
   const steps = await replaySteps(
-    store.logsOf(id).map(({ path, offset }) => readBytes(path, 0, offset)),
+    logs.map(({ path, offset }) =>
+      readBytes(path, 0, offset, { signal: source.gone }),
+    ),
+    last,
   );
-  return { ...(await rowOf(source, sessionData(session))), steps };
+  return {
+    ...(await rowOf(source, sessionData(session))),
+    steps,
+    totalSteps: last === Infinity ? steps.length : total,
+  };
 }
+
+/** The first screen of a replay, which the other answers let go first. */
+export const isFirstScreen = (params: URLSearchParams): boolean =>
+  params.get("part") === "start";
 
 /** Answers an API path, or returns null if there is nothing at that path. */
 export async function readApi(
@@ -127,7 +185,14 @@ export async function readApi(
 ): Promise<unknown> {
   const { store, now, timeZone } = source;
   const sessionId = SESSION_PATH.exec(path)?.[1];
-  if (sessionId !== undefined) return readSession(source, sessionId);
+  if (sessionId !== undefined)
+    return readSession(source, sessionId, isFirstScreen(params));
+  if (path === CONFIG_PATH)
+    return {
+      ...store.config,
+      planPrices: PRICING.plans,
+      csrf: source.csrf,
+    } satisfies ConfigReply;
   const report = REPORTS.get(path);
   if (!report) return null;
   // The page only knows redacted names, and "shop" must not also match "shop-api".

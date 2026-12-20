@@ -1,6 +1,6 @@
+import { maskNames, type Mask, type Place } from "@tracedeck/core/mask";
 import type { ReactNode } from "react";
 import { createContext, memo, useContext, useMemo, useState } from "react";
-import { maskNames, type Mask, type Place } from "./mask.js";
 
 export interface Names extends Mask {
   readonly hidden: boolean;

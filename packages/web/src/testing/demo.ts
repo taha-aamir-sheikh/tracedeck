@@ -15,10 +15,15 @@ import {
 
 import { replayLog } from "./demoReplay.js";
 
-/** A Wednesday. Made-up logs end here, so every run and every screenshot is the same. */
-export const DEMO_NOW = Date.UTC(2026, 0, 14, 14, 8);
-
 const DAY = 24 * HOUR;
+const WEDNESDAY = Date.UTC(2026, 0, 14, 14, 8);
+
+/**
+ * The last Wednesday at 14:08. Made-up logs end here, so they are recent and never in the
+ * future, and every run has the same weekday and time.
+ */
+export const DEMO_NOW =
+  WEDNESDAY + Math.floor((Date.now() - WEDNESDAY) / (7 * DAY)) * 7 * DAY;
 const ROOT = "/home/robin/acme";
 
 export const DEMO_PROJECTS = [
@@ -31,6 +36,11 @@ export const DEMO_PROJECTS = [
 /** Nothing of this may stay on a page while names are hidden. */
 export const DEMO_NAMES = [...DEMO_PROJECTS, "robin", "acme"];
 export const DEMO_SECRET = `ghp_${randomText(36)}`;
+const DEMO_ENV_FILE = [
+  `AWS_ACCESS_KEY_ID=AKIA${randomText(16).toUpperCase()}`,
+  `SESSION_SECRET=${randomText(40).slice(8)}`,
+  "DATABASE_URL=postgres://shop:hunter2@db.internal:5432/shop",
+].join("\n");
 
 const PROMPTS = [
   "Add a retry to the webhook handler and test it",
@@ -58,6 +68,9 @@ interface SessionPlan {
   readonly contextPeak?: number;
   readonly failures?: number;
   readonly limitResetsAt?: number;
+  readonly limitType?: "five_hour" | "seven_day";
+  /** Starts by reading a file with secrets. */
+  readonly readsEnvFile?: boolean;
 }
 
 /** The same "random" numbers on every run. */
@@ -72,6 +85,7 @@ function randomNumbers(seed: number): () => number {
 function logOf(plan: SessionPlan): Uint8Array {
   const { id, project, start, replies, every = 90_000, prompt } = plan;
   const { contextPeak = 260_000, failures = 0, limitResetsAt } = plan;
+  const { limitType = "five_hour", readsEnvFile = false } = plan;
   const random = randomNumbers(id.length * 7919 + replies * 104_729 + 1);
   const place = { cwd: `${ROOT}/${project}`, sessionId: id };
   const rows: Row[] = [];
@@ -96,12 +110,21 @@ function logOf(plan: SessionPlan): Uint8Array {
     add({ ...tool, message });
     add(resultRow(`${key}-r`, at + 9000, key, fails));
   }
+  if (readsEnvFile) {
+    const key = `${id}-env`;
+    add(toolRow(key, start + 1000, key, "Read", { file_path: ".env" }));
+    const row = resultRow(`${key}-r`, start + 2000, key, false);
+    const content = [
+      { type: "tool_result", tool_use_id: key, content: DEMO_ENV_FILE },
+    ];
+    add({ ...row, message: { role: "user", content } });
+  }
   const end = start + replies * every;
   const last = replyRow(`${id}-end`, end, `${id}-end`);
   const usage = { output_tokens: 900, cache_read_input_tokens: contextPeak };
   add({ ...last, message: { ...(last["message"] as Row), usage } });
   if (limitResetsAt !== undefined)
-    add(limitRow(`${id}-limit`, end, "five_hour", limitResetsAt));
+    add(limitRow(`${id}-limit`, end, limitType, limitResetsAt));
   return toLog(rows);
 }
 
@@ -114,7 +137,8 @@ export const DEMO_REPLAY_ID = sessionId(3);
 function pastSessions(): SessionPlan[] {
   const random = randomNumbers(42);
   return Array.from({ length: 52 }, (_session, index) => {
-    const day = Math.floor(index * 0.85) + 1;
+    // All within the last 30 days.
+    const day = Math.floor(index * 0.55) + 1;
     const start = DEMO_NOW - day * DAY - Math.round(random() * 5 * HOUR);
     const reachesLimit = index % 11 === 3;
     const replies = reachesLimit ? 225 : 14 + Math.round(random() * 60);
@@ -132,6 +156,10 @@ function pastSessions(): SessionPlan[] {
       ...(index === 2 ? { contextPeak: 910_000 } : {}),
       ...(index % 9 === 5 ? { failures: 3 + (index % 4) } : {}),
       ...(index === 6 ? { replies: 80, every: 4 * MINUTE } : {}),
+      ...(index % 20 === 4 ? { readsEnvFile: true } : {}),
+      ...(index === 24
+        ? { limitResetsAt: start + 2 * DAY, limitType: "seven_day" as const }
+        : {}),
     };
   });
 }

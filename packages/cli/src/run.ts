@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { redact, redactDeep, reportQuery } from "@tracedeck/core";
 import { LogStore, type OnProgress } from "@tracedeck/server";
 import { HELP, readOptions, type Command } from "./args.js";
+import { exportData } from "./exportData.js";
 import { clean, safeJson } from "./format.js";
 import type { Report, ReportInput } from "./report.js";
 import { serve } from "./serve.js";
@@ -93,11 +94,17 @@ export async function run(
     project.toLowerCase().includes(wanted);
   const { timeZone } = env;
   const filter = { days, matchesProject, plan, now: env.now(), timeZone };
-  const report = REPORTS[options.command]({
-    ...reportQuery(store.sessions, filter),
-    options,
-    plan,
-  });
+  const query = reportQuery(store.sessions, filter);
+  if (options.command === "export") {
+    try {
+      await exportData(options, query, store, env);
+      return 0;
+    } catch (error) {
+      warn(error instanceof Error ? error.message : String(error));
+      return 1;
+    }
+  }
+  const report = REPORTS[options.command]({ ...query, options, plan });
   env.out(
     options.json
       ? safeJson(redactDeep(report.json))

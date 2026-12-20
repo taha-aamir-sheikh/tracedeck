@@ -4,42 +4,112 @@ import { writePrivateFile } from "./privateFile.js";
 const PLANS = ["pro", "max", "ultra", "api"] as const;
 export type Plan = (typeof PLANS)[number];
 
-const DEFAULT_PLAN: Plan = "pro";
+export interface Alerts {
+  /** Warn when the 5-hour window reaches `limitPercent` of the usual limit. */
+  readonly limitOn: boolean;
+  readonly limitPercent: number;
+  /** Warn when this week is `paceMultiple` times as fast as usual. */
+  readonly paceOn: boolean;
+  readonly paceMultiple: number;
+  /** Also show alerts as browser notifications. */
+  readonly notify: boolean;
+}
+
+export interface Config {
+  readonly plan: Plan;
+  readonly alerts: Alerts;
+}
+
+export const DEFAULT_CONFIG: Config = {
+  plan: "pro",
+  alerts: {
+    limitOn: true,
+    limitPercent: 80,
+    paceOn: true,
+    paceMultiple: 2,
+    notify: false,
+  },
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const hasExactly = (
+  value: Record<string, unknown>,
+  names: readonly string[],
+): boolean =>
+  Object.keys(value).length === names.length &&
+  names.every((name) => Object.hasOwn(value, name));
+
+const isWithin = (value: unknown, min: number, max: number): value is number =>
+  typeof value === "number" && value >= min && value <= max;
+
+function parseAlerts(value: unknown): Alerts | null {
+  if (!isRecord(value)) return null;
+  if (!hasExactly(value, Object.keys(DEFAULT_CONFIG.alerts))) return null;
+  const { limitOn, limitPercent, paceOn, paceMultiple, notify } = value;
+  return typeof limitOn === "boolean" &&
+    isWithin(limitPercent, 10, 100) &&
+    typeof paceOn === "boolean" &&
+    isWithin(paceMultiple, 1, 20) &&
+    typeof notify === "boolean"
+    ? { limitOn, limitPercent, paceOn, paceMultiple, notify }
+    : null;
+}
+
+const parsePlan = (value: unknown): Plan | null =>
+  PLANS.find((plan) => plan === value) ?? null;
+
+/** Accepts a whole config and nothing else. Returns null for anything out of place. */
+export function parseConfig(value: unknown): Config | null {
+  if (!isRecord(value) || !hasExactly(value, ["plan", "alerts"])) return null;
+  const plan = parsePlan(value["plan"]);
+  const alerts = parseAlerts(value["alerts"]);
+  return plan && alerts ? { plan, alerts } : null;
+}
+
+export const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+};
 
 const isMissing = (error: unknown): boolean =>
   error instanceof Error && "code" in error && error.code === "ENOENT";
 
-function parsePlan(text: string): Plan | null {
-  try {
-    const config: unknown = JSON.parse(text);
-    if (typeof config !== "object" || config === null || !("plan" in config))
-      return null;
-    return PLANS.find((plan) => plan === config.plan) ?? null;
-  } catch {
-    return null;
-  }
-}
+export const saveConfig = (path: string, config: Config): Promise<void> =>
+  writePrivateFile(path, `${JSON.stringify(config, null, 2)}\n`);
 
-/** Reads the plan. Creates the file on first use, but never changes one that exists. */
-export async function loadPlan(
+/** Reads the config. Creates the file on first use, but never changes one that exists. */
+export async function loadConfig(
   path: string,
   warn: (message: string) => void,
-): Promise<Plan> {
-  let plan: Plan | null = null;
+): Promise<Config> {
+  let file: unknown;
   try {
-    plan = parsePlan(await readFile(path, "utf8"));
+    file = parseJson(await readFile(path, "utf8"));
   } catch (error) {
     if (isMissing(error)) {
-      const content = `${JSON.stringify({ plan: DEFAULT_PLAN }, null, 2)}\n`;
-      await writePrivateFile(path, content).catch(() => {
+      await saveConfig(path, DEFAULT_CONFIG).catch(() => {
         warn(`Could not create ${path}.`);
       });
-      return DEFAULT_PLAN;
+      return DEFAULT_CONFIG;
     }
   }
-  if (plan) return plan;
-  warn(
-    `${path} must set "plan" to ${PLANS.join(", ")}. Using "${DEFAULT_PLAN}".`,
-  );
-  return DEFAULT_PLAN;
+  const found = isRecord(file) ? file : {};
+  const plan = parsePlan(found["plan"]);
+  const alerts = parseAlerts(found["alerts"]);
+  if (!plan)
+    warn(
+      `${path} must set "plan" to ${PLANS.join(", ")}. Using "${DEFAULT_CONFIG.plan}".`,
+    );
+  // Files from before alerts existed have none, which is fine.
+  if (!alerts && found["alerts"] !== undefined)
+    warn(`The alerts in ${path} are not valid. Using the usual ones.`);
+  return {
+    plan: plan ?? DEFAULT_CONFIG.plan,
+    alerts: alerts ?? DEFAULT_CONFIG.alerts,
+  };
 }

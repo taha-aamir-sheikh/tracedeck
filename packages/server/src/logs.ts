@@ -75,7 +75,7 @@ async function canResume(file: LogFile, entry: CacheEntry): Promise<boolean> {
 
 function newSummary(key: string): FileSummary {
   const [folder = "", session = ""] = key.split("/");
-  return emptySummary(session.replace(/\.jsonl$/, ""), folder);
+  return emptySummary(session.replace(/\.jsonl$/, ""), folder, key);
 }
 
 /** Reads a file from `start` up to, but not including, `end`. */
@@ -83,16 +83,21 @@ export async function* readBytes(
   path: string,
   start: number,
   end: number,
-  onBytes?: (count: number) => void,
+  options: {
+    readonly onBytes?: (count: number) => void;
+    /** Stops reading, with an error. */
+    readonly signal?: AbortSignal;
+  } = {},
 ): AsyncGenerator<Uint8Array> {
   if (start >= end) return;
   const stream = createReadStream(path, {
     start,
     end: end - 1,
     highWaterMark: CHUNK_BYTES,
+    signal: options.signal,
   });
   for await (const chunk of stream as AsyncIterable<Uint8Array>) {
-    onBytes?.(chunk.length);
+    options.onBytes?.(chunk.length);
     yield chunk;
   }
 }
@@ -127,9 +132,11 @@ export async function loadLogs(
   let updated = 0;
   for (const { file, from } of stale) {
     const start = from?.offset ?? 0;
-    const chunks = readBytes(file.path, start, file.size, (count) => {
-      done += count;
-      onProgress(done, total);
+    const chunks = readBytes(file.path, start, file.size, {
+      onBytes: (count) => {
+        done += count;
+        onProgress(done, total);
+      },
     });
     try {
       const { summary, consumed } = await summarize(

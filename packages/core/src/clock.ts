@@ -3,11 +3,15 @@ export interface LocalTime {
   readonly weekday: number;
   readonly hour: number;
   readonly minute: number;
+  /** This day, as YYYY-MM-DD. */
+  readonly date: string;
   /** The Monday that starts this week, as YYYY-MM-DD. */
   readonly week: string;
 }
 
 const DAY = 86_400_000;
+
+const isoDate = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
 /** Returns a reader of wall-clock time in one time zone, so results don't depend on the machine. */
 export function localClock(timeZone: string): (at: number) => LocalTime {
@@ -32,7 +36,8 @@ export function localClock(timeZone: string): (at: number) => LocalTime {
       weekday,
       hour: part("hour"),
       minute: part("minute"),
-      week: new Date(day - weekday * DAY).toISOString().slice(0, 10),
+      date: isoDate(day),
+      week: isoDate(day - weekday * DAY),
     };
   };
 }
@@ -51,4 +56,4 @@ export function startOfDay(at: number, timeZone: string): number {
 }
 
 export const nextWeek = (week: string): string =>
-  new Date(Date.parse(week) + 7 * DAY).toISOString().slice(0, 10);
+  isoDate(Date.parse(week) + 7 * DAY);

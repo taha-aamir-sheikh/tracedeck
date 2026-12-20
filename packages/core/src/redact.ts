@@ -107,9 +107,17 @@ function looksRandom(value: string): boolean {
         entropy(sample) >= 4;
 }
 
-function hidePrivateKeys(text: string, keepsLines: boolean): string {
-  const hidden = (key: string): string =>
-    `[hidden:private-key]${keepsLines ? key.replace(/[^\n]+/g, "") : ""}`;
+type OnFound = (type: string, secret: string) => void;
+
+function hidePrivateKeys(
+  text: string,
+  keepsLines: boolean,
+  onFound: OnFound,
+): string {
+  const hidden = (key: string): string => {
+    onFound("private-key", key);
+    return `[hidden:private-key]${keepsLines ? key.replace(/[^\n]+/g, "") : ""}`;
+  };
   let result = "";
   let copied = 0;
   let opened: number | null = null;
@@ -130,19 +138,27 @@ function hidePrivateKeys(text: string, keepsLines: boolean): string {
     : result + text.slice(copied);
 }
 
-function hideSecrets(text: string, keepsLines: boolean): string {
-  let safe = hidePrivateKeys(text, keepsLines);
+function hideSecrets(
+  text: string,
+  keepsLines: boolean,
+  onFound: OnFound = () => undefined,
+): string {
+  const hide = (type: string, secret: string): string => {
+    onFound(type, secret);
+    return `[hidden:${type}]`;
+  };
+  let safe = hidePrivateKeys(text, keepsLines, onFound);
   for (const [type, pattern] of SHAPES) {
     safe = safe.replace(pattern, (match) =>
-      type !== "aws-key" && isPlaceholder(match) ? match : `[hidden:${type}]`,
+      type !== "aws-key" && isPlaceholder(match) ? match : hide(type, match),
     );
   }
   safe = safe
     .replace(URL_PASSWORD, (match, start: string, value: string) =>
-      isPlaceholder(value) ? match : `${start}[hidden:url-password]`,
+      isPlaceholder(value) ? match : start + hide("url-password", value),
     )
     .replace(URL_TOKEN, (match, start: string, value: string) =>
-      looksRandom(value) ? `${start}[hidden:url-password]` : match,
+      looksRandom(value) ? start + hide("url-password", value) : match,
     )
     .replace(
       CONNECTION_PASSWORD,
@@ -152,18 +168,20 @@ function hideSecrets(text: string, keepsLines: boolean): string {
         value: string | undefined,
         firstStart: string | undefined,
         firstValue: string | undefined,
-      ) =>
-        isPlaceholder(value ?? firstValue ?? "")
+      ) => {
+        const password = value ?? firstValue ?? "";
+        return isPlaceholder(password)
           ? match
-          : `${start ?? firstStart ?? ""}[hidden:connection-password]`,
+          : (start ?? firstStart ?? "") + hide("connection-password", password);
+      },
     )
     .replace(AUTH_HEADER, (match, start: string, value: string) =>
       (/[a-z]\s+$/i.test(start) && !isPlaceholder(value)) || looksRandom(value)
-        ? `${start}[hidden:auth-header]`
+        ? start + hide("auth-header", value)
         : match,
     )
     .replace(BEARER, (match, start: string, value: string) =>
-      looksRandom(value) ? `${start}[hidden:auth-header]` : match,
+      looksRandom(value) ? start + hide("auth-header", value) : match,
     );
   for (const pattern of SECRET_PAIRS) {
     safe = safe.replace(
@@ -175,10 +193,12 @@ function hideSecrets(text: string, keepsLines: boolean): string {
         quoted: string | undefined,
         openQuote: string | undefined,
         bare: string | undefined,
-      ) =>
-        looksRandom(quoted ?? bare ?? "")
-          ? `${start}${quote ?? openQuote ?? ""}[hidden:secret]`
-          : match,
+      ) => {
+        const value = quoted ?? bare ?? "";
+        return looksRandom(value)
+          ? start + (quote ?? openQuote ?? "") + hide("secret", value)
+          : match;
+      },
     );
   }
   return safe;
@@ -191,19 +211,11 @@ export const redact = (text: string): string => hideSecrets(text, false);
 export const redactLines = (lines: readonly string[]): string[] =>
   hideSecrets(lines.join("\n"), true).split("\n");
 
-/** How many secrets of each type `redact` hides in a text. */
-export function countSecrets(text: string): Map<string, number> {
-  const safe = redact(text);
-  const counts = new Map<string, number>();
-  if (safe === text) return counts;
-  const add = (source: string, step: number): void => {
-    for (const [, type = ""] of source.matchAll(/\[hidden:([a-z-]+)\]/g))
-      counts.set(type, (counts.get(type) ?? 0) + step);
-  };
-  add(safe, 1);
-  // The text itself can mention these markers.
-  add(text, -1);
-  return new Map([...counts].filter(([, count]) => count > 0));
+/** The secrets that `redact` hides in a text. Never let these leave this package. */
+export function findSecrets(text: string): { type: string; secret: string }[] {
+  const found: { type: string; secret: string }[] = [];
+  hideSecrets(text, false, (type, secret) => found.push({ type, secret }));
+  return found;
 }
 
 /** Redacts every string inside a JSON-like value. */

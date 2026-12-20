@@ -15,7 +15,7 @@ import {
 import { EMPTY_CARRY, splitRows } from "./lines.js";
 import { emptySummary, summarize } from "./summary.js";
 
-const start = emptySummary("session-1", "-work-shop");
+const start = emptySummary("session-1", "-work-shop", "x.jsonl");
 
 describe("replies", () => {
   test("counts usage once when one reply spans several rows", async () => {

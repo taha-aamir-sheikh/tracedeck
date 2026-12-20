@@ -231,6 +231,7 @@ describe("cache", () => {
     expect((await readdir(dirname(cachePath))).sort()).toEqual([
       "cache.json",
       "config.json",
+      "status.json",
     ]);
   });
 
@@ -299,6 +300,13 @@ describe("config", () => {
     expect((await sessions()).plan).toBe("pro");
     expect(JSON.parse(await readFile(configPath(), "utf8"))).toEqual({
       plan: "pro",
+      alerts: {
+        limitOn: true,
+        limitPercent: 80,
+        paceOn: true,
+        paceMultiple: 2,
+        notify: false,
+      },
     });
     for (const plan of ["max", "ultra", "api"]) {
       await write(configPath(), JSON.stringify({ plan }));

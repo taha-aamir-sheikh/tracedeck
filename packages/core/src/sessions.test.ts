@@ -129,7 +129,9 @@ describe("sessions", () => {
   });
 
   test("leaves out logs without any dated row", () => {
-    expect(buildSessions([emptySummary("s1", "-work")], noRepo)).toEqual([]);
+    expect(
+      buildSessions([emptySummary("s1", "-work", "-work/s1.jsonl")], noRepo),
+    ).toEqual([]);
     expect(buildSessions([], noRepo)).toEqual([]);
   });
 

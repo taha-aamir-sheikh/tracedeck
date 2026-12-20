@@ -122,8 +122,9 @@ export async function summaryOf(
   rows: readonly Row[],
   sessionId = "session-1",
 ): Promise<FileSummary> {
-  return (await summarize(emptySummary(sessionId, "-work-shop"), [toLog(rows)]))
-    .summary;
+  const file = `-work-shop/${sessionId}.jsonl`;
+  const empty = emptySummary(sessionId, "-work-shop", file);
+  return (await summarize(empty, [toLog(rows)])).summary;
 }
 
 export const callAt = (

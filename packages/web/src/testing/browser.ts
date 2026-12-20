@@ -110,7 +110,10 @@ export function setUpDashboard(
       await page.goto(server.origin + path);
       await page.getByRole("heading", { level: 1, name: heading }).waitFor();
       await page.waitForLoadState("load");
-      await page.getByText(/Loading/).waitFor({ state: "detached" });
+      await page
+        .getByText(/Loading/)
+        .first()
+        .waitFor({ state: "detached" });
     },
   };
 }

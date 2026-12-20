@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { maskNames } from "../mask.js";
+import { maskNames } from "@tracedeck/core/mask";
 import type { Names } from "../names.js";
 import { replay, step } from "../testing/data.js";
 import { changedFiles, offset, summaryText, timelineRows } from "./steps.js";

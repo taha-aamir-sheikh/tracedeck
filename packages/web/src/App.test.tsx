@@ -1,9 +1,24 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App.js";
 import { navigate } from "./router.js";
-import { replay, running, session, step, summary } from "./testing/data.js";
+import {
+  config,
+  limits,
+  replay,
+  running,
+  secret,
+  session,
+  step,
+  summary,
+} from "./testing/data.js";
 import { setNarrow, show } from "./testing/render.js";
 
 const SESSIONS = [
@@ -22,6 +37,9 @@ const SESSIONS = [
 
 let answers: Record<string, unknown>;
 let asked: string[];
+/** Requests that change the settings, and how the server answers them. */
+let sent: RequestInit[];
+let putStatus: number;
 let stream: EventTarget;
 
 const emit = (name: string, data: unknown): void => {
@@ -40,9 +58,16 @@ beforeEach(() => {
   localStorage.clear();
   navigate("/");
   asked = [];
+  putStatus = 204;
   answers = {
     "/api/summary": summary(),
     "/api/projects": summary().projects,
+    "/api/limits": limits(),
+    "/api/config": config(),
+    "/api/secrets": [
+      secret(),
+      secret({ type: "github-token", preview: "ghp_••••••••tE", places: [] }),
+    ],
     "/api/sessions": { coverage: "", plan: "pro", sessions: SESSIONS },
     "/api/sessions/session-2": replay({
       ...SESSIONS[1],
@@ -53,8 +78,13 @@ beforeEach(() => {
       ],
     }),
   };
-  vi.stubGlobal("fetch", (path: string) => {
+  sent = [];
+  vi.stubGlobal("fetch", (path: string, options?: RequestInit) => {
     asked.push(path);
+    if (options?.method === "PUT") {
+      sent.push(options);
+      return Promise.resolve(new Response(null, { status: putStatus }));
+    }
     const answer = answers[path.split("?")[0] ?? ""];
     return Promise.resolve(
       answer === undefined
@@ -270,23 +300,74 @@ describe("SessionsPage", () => {
 });
 
 describe("other pages", () => {
-  test("Secret Shield lists what was hidden, by type", async () => {
+  test("Secret Shield lists each secret with its places, advice and paths", async () => {
     navigate("/shield");
     show(<App />);
-    expect(
-      (await screen.findByRole("row", { name: /github token/ })).textContent,
-    ).toBe("github token3");
+    const aws = within(await screen.findByRole("region", { name: "AWS key" }));
+    expect(aws.getByText("AKIA••••••••Q7")).toBeTruthy();
+    expect(aws.getByText(/Rotate this key in your AWS account/)).toBeTruthy();
+    expect(aws.getByText("seen 3 times in 2 sessions")).toBeTruthy();
+    const link = aws.getAllByRole("link")[0];
+    expect(link?.textContent).toBe("Open step 1,201");
+    expect(link?.getAttribute("href")).toBe("/sessions/session-1#step-1201");
+    expect(aws.getAllByRole("link")).toHaveLength(3);
+    fireEvent.click(aws.getByRole("button", { name: "Show all 4 files" }));
+    expect(aws.getAllByRole("link")).toHaveLength(4);
     expect(
       screen.getByRole("link", { name: /Secret Shield/ }).textContent,
-    ).toContain("4 hidden");
+    ).toContain("2 found");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide names" }));
+    expect(aws.getByText("…/session-1.jsonl")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/robin|storefront/);
   });
 
-  test("Plan and limits names the plan and its price", async () => {
+  test("Plan and limits shows what was learned and what is missing", async () => {
     navigate("/limits");
     show(<App />);
-    expect((await screen.findByText(/\$20 a month/)).textContent).toContain(
-      "pro",
+    const learned = within(
+      await screen.findByRole("region", { name: "Learned limits" }),
     );
+    expect(await learned.findByText("≈ $40.00")).toBeTruthy();
+    expect(
+      learned.getByText("median of 6 hits, from ≈ $31.00 to ≈ $52.00"),
+    ).toBeTruthy();
+    expect(learned.getByText("Not enough data yet")).toBeTruthy();
+    const chart = screen.getByRole("img", { name: /Value of 2 windows/ });
+    expect(chart.getAttribute("aria-label")).toMatch(
+      /Reached their limit: Jan 13, .*: ≈ \$41\.00, limit reached\. The usual limit is ≈ \$40\.00\./,
+    );
+    expect(screen.getByText(/does not publish them as numbers/)).toBeTruthy();
+  });
+
+  test("choosing a plan saves the whole config with the CSRF token", async () => {
+    navigate("/limits");
+    show(<App />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Max/ }));
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /Max/ }).checked,
+    ).toBe(true);
+    const { plan, alerts } = config({ plan: "max" });
+    await waitFor(() => {
+      expect(sent).toEqual([
+        {
+          method: "PUT",
+          headers: { "X-TraceDeck-CSRF": "csrf-token" },
+          body: JSON.stringify({ plan, alerts }),
+        },
+      ]);
+    });
+  });
+
+  test("says so when saving fails, and shows the old plan again", async () => {
+    putStatus = 500;
+    navigate("/limits");
+    show(<App />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Ultra/ }));
+    await screen.findByText(/Could not save/);
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /Pro/ }).checked,
+    ).toBe(true);
   });
 
   test("an unknown address leads back to the overview", async () => {

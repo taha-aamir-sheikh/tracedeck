@@ -1,5 +1,6 @@
 import { appendFile, mkdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import type { SecretReport } from "@tracedeck/server";
 import axe from "axe-core";
 import { describe, expect, test } from "vitest";
 import { setUpDashboard } from "./browser.js";
@@ -183,8 +184,24 @@ describe("dashboard in a real browser", () => {
       ? join(import.meta.dirname, "../../../../docs/screenshots")
       : join(home, "screenshots");
     await mkdir(folder, { recursive: true });
+    // The real path holds the name of whoever takes the pictures.
+    await page.route("**/api/secrets*", async (route) => {
+      const response = await route.fetch();
+      const reports = (await response.json()) as SecretReport[];
+      const json = reports.map((report) => ({
+        ...report,
+        places: report.places.map((place) => ({
+          ...place,
+          path: `/home/robin/.claude/projects/${place.file}`,
+        })),
+      }));
+      await route.fulfill({ response, json });
+    });
     const save = async (name: string, width: number): Promise<void> => {
       await page.evaluate(() => document.fonts.ready);
+      expect(await page.locator("body").innerText()).not.toContain(
+        basename(home),
+      );
       const file = join(folder, `${name}-${width}.png`);
       await page.screenshot({ path: file, fullPage: true });
       const png = await readFile(file);
@@ -195,6 +212,8 @@ describe("dashboard in a real browser", () => {
       for (const [name, [path, heading]] of [
         ["overview", PAGES[0]],
         ["sessions", PAGES[1]],
+        ["limits", PAGES[2]],
+        ["secrets", PAGES[3]],
         ["replay", REPLAY],
       ] as const) {
         await open(path, heading);

@@ -18,6 +18,10 @@ export interface ChangedFile {
   readonly removed: number;
 }
 
+/** Long sessions first come with only their first steps. */
+export const isComplete = ({ steps, totalSteps }: SessionReplay): boolean =>
+  steps.length >= totalSteps;
+
 function matches(
   step: ReplayStep,
   steps: readonly ReplayStep[],
@@ -112,8 +116,10 @@ export const countKind = (
 ): number => steps.filter((step) => step.kind === kind).length;
 
 /** The facts about a session, for the page and for the copied summary. */
-export const sessionFacts = (replay: SessionReplay, names: Names) =>
-  [
+export function sessionFacts(replay: SessionReplay, names: Names) {
+  const counted = (value: number): string =>
+    isComplete(replay) ? count(value) : "…";
+  return [
     ["Project", names.project(replay.project)],
     ["Started", dateTime(replay.startedAt)],
     ["Duration", duration(replay.activeMs)],
@@ -122,11 +128,12 @@ export const sessionFacts = (replay: SessionReplay, names: Names) =>
       replay.models.join(", ") || "None",
     ],
     ["Value", usd(replay.valueUsd)],
-    ["Prompts", count(countKind(replay.steps, "prompt"))],
-    ["Files changed", count(changedFiles(replay.steps).length)],
+    ["Prompts", counted(countKind(replay.steps, "prompt"))],
+    ["Files changed", counted(changedFiles(replay.steps).length)],
     ["Tool calls", count(replay.toolCalls)],
-    ["Errors", count(countKind(replay.steps, "error"))],
+    ["Errors", counted(countKind(replay.steps, "error"))],
   ] as const;
+}
 
 /** Code in a title is marked with backticks, if it is marked at all. */
 const withoutCode = (text: string): string =>

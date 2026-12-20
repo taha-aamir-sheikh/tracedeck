@@ -46,6 +46,8 @@ test.each([
   ["/c/Users/robin/work/storefront/a.ts:12", "…/Project C/a.ts:12"],
   ["/home/robin/acme/my-api/src/my-api.ts", "…/Project A/src/Project A.ts"],
   ["/home/robin/acme/my-api-old/b.ts", "…/b.ts"],
+  ["in …/storefront/cart.ts now", "in …/cart.ts now"],
+  ["in …/secret-client/cart.ts", "in …/cart.ts"],
   ["/home/robin/notes/todo.md", "…/todo.md"],
   ["C:\\Users\\robin", "…"],
   ["/home/kim", "…"],

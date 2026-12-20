@@ -14,7 +14,7 @@ export type Speed = (typeof SPEEDS)[number];
 /** Browsers block pages that change their address too often, as fast playing would. */
 const ADDRESS_DELAY_MS = 300;
 
-const stepInAddress = (): number | null =>
+export const stepInAddress = (): number | null =>
   Number(/^#step-(\d{1,9})$/.exec(location.hash)?.[1] ?? 0) || null;
 
 const isError = ({ kind }: ReplayStep): boolean => kind === "error";
