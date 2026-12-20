@@ -24,9 +24,13 @@ pnpm build
 node packages/cli/dist/main.js
 ```
 
-This opens the dashboard in your browser: the current 5-hour window, the value of your usage, running sessions and a searchable list of all sessions. Session replay is not built yet. Press `?` on the page for its keyboard shortcuts, and Ctrl+C in the terminal to stop it. Use `--port <n>` to choose the port (default 4317) and `--no-open` to get a private link file instead of a browser window.
+This opens the dashboard in your browser: the current 5-hour window, the value of your usage, running sessions and a searchable list of all sessions. Press `?` on the page for its keyboard shortcuts, and Ctrl+C in the terminal to stop it. Use `--port <n>` to choose the port (default 4317) and `--no-open` to get a private link file instead of a browser window.
 
-"Hide names" replaces project names, folders and file paths on the page, so you can share a screenshot. Other words from your prompts stay visible, so check the picture first.
+Open a session to replay it step by step: prompts, edits as diffs, commands with their output, and errors with the step where the same command worked again. A link such as `/sessions/<id>#step-12` opens one step.
+
+![A replay with made-up data](docs/screenshots/replay-1440.png)
+
+"Hide names" replaces project names, your user name and the folders around your projects, so you can share a screenshot. Paths inside a project and other words stay visible, so check the picture first.
 
 Reports in the terminal:
 
