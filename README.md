@@ -10,7 +10,7 @@ A local-first, read-only dashboard for your Claude Code sessions: usage, 5-hour 
 
 TraceDeck runs 100% locally, only reads your Claude Code data, and sends nothing anywhere.
 
-Its own settings and cache stay in `~/.tracedeck`. The cache holds totals, times and file paths, but no prompt text or code.
+Its own settings and cache stay in `~/.tracedeck`. The cache holds totals, times, file paths and, for each secret found, a masked preview with a short fingerprint. It holds no prompt text, code or full secrets. The only file a page can change is `~/.tracedeck/config.json`, which holds your plan and alerts.
 
 The live page is served on `127.0.0.1` only and needs a random token that changes on every start. Anything that looks like a password, key or token in your logs is replaced with `[hidden:<type>]` before it is shown. This catches common formats, not every possible secret.
 
@@ -32,7 +32,39 @@ Open a session to replay it step by step: prompts, edits as diffs, commands with
 
 "Hide names" replaces project names, your user name and the folders around your projects, so you can share a screenshot. Paths inside a project and other words stay visible, so check the picture first.
 
-Reports in the terminal:
+### Plan and limits
+
+Choose your plan there to compare the value of your usage with its price. TraceDeck learns your usual 5-hour and weekly limits from the times you reached them, and can warn you before the next one. Anthropic does not publish limits as numbers and they also count Claude on the web and other devices, so these are estimates. The exact usage is in Claude's Settings > Usage.
+
+![Plan and limits with made-up data](docs/screenshots/limits-1440.png)
+
+### Secret Shield
+
+It lists the keys, tokens and passwords found in your logs as masked previews, with a link to the replay step where each one appears. TraceDeck never edits or deletes logs, but you can copy a file's path and delete it yourself. Pictures and Claude Code's internal records are not searched.
+
+![Secret Shield with made-up data](docs/screenshots/secrets-1440.png)
+
+### Status line
+
+`tracedeck statusline` prints one line for Claude Code's status line:
+
+```
+TraceDeck · window 57% · resets 5:30 pm · ctx 42% · ≈$22.96
+```
+
+These are your 5-hour window, the context of this session, and what the session would cost on the API. Run `node packages/cli/dist/main.js statusline --setup` for the setting to add to Claude Code.
+
+### Export
+
+The Sessions page saves the list you see, or your usage per day, as CSV or JSON. In the terminal:
+
+```sh
+node packages/cli/dist/main.js export --format csv --days 30 --hide-names --out sessions.csv
+```
+
+Add `--daily` for usage per day. Without `--out`, it prints to the terminal. It never replaces a file that exists.
+
+### Reports in the terminal
 
 | Command    | Shows                                              |
 | ---------- | -------------------------------------------------- |
@@ -40,7 +72,7 @@ Reports in the terminal:
 | `sessions` | One line per session                               |
 | `windows`  | Usage in each 5-hour window                        |
 
-Add `--days <n>`, `--project <name>` or `--json` to any of these commands. Set your plan (`pro`, `max`, `ultra` or `api`) in `~/.tracedeck/config.json`.
+Add `--days <n>`, `--project <name>` or `--json` to any of these commands. They use the plan you chose on the Plan and limits page.
 
 Reports cover this computer's Claude Code usage only. Dollar values are what the same tokens would cost on the API, not what you pay for a subscription.
 

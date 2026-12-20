@@ -17,7 +17,7 @@ Logs are JSONL files (one JSON object per line) under `~/.claude/projects/`:
 
 ## Row types
 
-TraceDeck reads `user`, `assistant` and `system` rows. It skips all others, such as `attachment`, `queue-operation`, `file-history-snapshot`, `api-request-blob`, `mode` and `ai-title`.
+TraceDeck reads `user`, `assistant` and `system` rows. In `attachment` rows (files and notes that Claude Code adds to the context) it only searches for secrets. It skips all others, such as `queue-operation`, `file-history-snapshot`, `api-request-blob`, `mode` and `ai-title`.
 
 Fields shared by the three types it reads:
 
