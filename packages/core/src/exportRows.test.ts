@@ -42,6 +42,9 @@ describe("CSV", () => {
     ["@SUM(A1)", "'@SUM(A1)"],
     ["  =1+1", "'  =1+1"],
     ["\t=1", "'\t=1"],
+    ["a;=1+1", `"a;'=1+1"`],
+    ["a\t=1+1", "a\t'=1+1"],
+    ["＝1+1", "'＝1+1"],
     ['=HYPERLINK("http://x","y")', `"'=HYPERLINK(""http://x"",""y"")"`],
   ])("writes %j so that it stays text", (text, cell) => {
     expect(toCsv([{ text }])).toBe(`text\r\n${cell}\r\n`);
@@ -60,7 +63,7 @@ describe("rows", () => {
     expect(sessionRows([{ ...SESSION, title }])).toEqual([
       {
         id: "session-1",
-        title: "Fix[31m the cart",
+        title: "Fix[31m the[U+202E] cart",
         project: "storefront",
         started: "2026-01-05T09:00:00.000Z",
         ended: "2026-01-05T10:00:00.000Z",

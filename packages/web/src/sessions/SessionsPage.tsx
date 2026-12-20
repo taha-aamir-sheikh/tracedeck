@@ -2,7 +2,7 @@ import type { SessionList, SessionRow } from "@tracedeck/server";
 import { useDeferredValue, useMemo, useState } from "react";
 import { apiPath, useApi, type Filter } from "../api.js";
 import { count, dateTime, duration, usd } from "../format.js";
-import { LogText, useNames } from "../names.js";
+import { LogText, PlaceName, useNames } from "../names.js";
 import { Link, navigate, sessionPath } from "../router.js";
 import { Empty, Loaded, StackRow, TablePanel, useNarrow } from "../ui.js";
 import { ExportButtons } from "./ExportButtons.js";
@@ -47,7 +47,9 @@ function Row({ session }: SessionProps) {
           <Title {...session} />
         </Link>
       </td>
-      <td>{names.project(session.project)}</td>
+      <td>
+        <PlaceName name={names.project(session.project)} />
+      </td>
       <td className="number">{dateTime(session.startedAt)}</td>
       <td className="number">{duration(session.activeMs)}</td>
       <td className="number">{count(session.prompts.length)}</td>

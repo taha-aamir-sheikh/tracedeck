@@ -3,3 +3,10 @@ packages:
 
 # Keep every dependency pinned to an exact version.
 savePrefix: ""
+
+# No dependency may run code while it is installed. An install fails if one wants to.
+onlyBuiltDependencies: []
+strictDepBuilds: true
+
+# Wait before using a new release, so a hijacked package is found first. In minutes: 3 days.
+minimumReleaseAge: 4320

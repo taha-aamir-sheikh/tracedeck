@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -48,10 +49,32 @@ describe("findRepoRoot", () => {
     const paths = [
       "\\\\server\\share\\app",
       "//server/share/app",
+      "/net/server/app",
+      "/Network/Servers/app",
+      "C:\\work\\\u{10FFFF}",
+      "/work/\u{10FFFF}/app",
       "..",
       "",
       "\0",
     ];
     for (const path of paths) expect(findRepoRoot(path)).toBeNull();
   });
+
+  test("never reads a .git that is huge or not a normal file", () => {
+    const strange = join(root, "strange");
+    mkdirSync(strange);
+    const target = `gitdir: ${join(repo, ".git", "worktrees", "fix")}\n`;
+    writeFileSync(join(strange, ".git"), target + " ".repeat(20_000));
+    expect(findRepoRoot(strange)).toBe(strange);
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "never waits for a pipe named .git",
+    () => {
+      const pipe = join(root, "pipe");
+      mkdirSync(pipe);
+      execFileSync("mkfifo", [join(pipe, ".git")]);
+      expect(findRepoRoot(pipe)).toBe(pipe);
+    },
+  );
 });

@@ -1,12 +1,13 @@
 import {
   COVERAGE,
+  plainLine,
   PRICING,
   type ReportQuery,
   type Usage,
 } from "@tracedeck/core";
 import type { Plan } from "@tracedeck/server";
 import type { ReportOptions } from "./args.js";
-import { clean, count } from "./format.js";
+import { count } from "./format.js";
 
 export interface ReportInput extends ReportQuery {
   readonly options: ReportOptions;
@@ -23,7 +24,7 @@ export function heading({ options, plan }: ReportInput): string[] {
   const scope =
     project === null ? "all projects" : `projects matching "${project}"`;
   return [
-    clean(
+    plainLine(
       `TraceDeck ${command} | last ${days} days | ${scope} | plan: ${plan}`,
     ),
     COVERAGE,

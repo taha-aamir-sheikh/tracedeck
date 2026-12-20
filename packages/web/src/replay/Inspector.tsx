@@ -2,7 +2,7 @@ import type { Excerpt, ReplayStep } from "@tracedeck/core";
 import type { SessionReplay } from "@tracedeck/server";
 import type { ReactNode } from "react";
 import { compact, count } from "../format.js";
-import { LogText, useNames } from "../names.js";
+import { LogText, PlaceName, useNames } from "../names.js";
 import { DiffView } from "./DiffView.js";
 import {
   fileName,
@@ -67,7 +67,7 @@ function StepLink({ number, replay, select }: StepLinkProps) {
       <span className="step-number">step {number}</span>
       <span>
         {step?.file ? (
-          fileName(step.file, replay, names)
+          <PlaceName name={fileName(step.file, replay, names)} />
         ) : (
           <LogText text={step?.title ?? ""} project={replay.project} />
         )}
@@ -133,7 +133,9 @@ function Details(props: StepProps) {
       {file !== null && (
         <Part name="File">
           <p className="file-line">
-            <span className="path">{fileName(file, replay, names)}</span>
+            <span className="path">
+              <PlaceName name={fileName(file, replay, names)} />
+            </span>
             {diff && (
               <>
                 <span className="added">+{count(diff.added)}</span>

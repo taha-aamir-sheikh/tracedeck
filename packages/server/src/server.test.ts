@@ -97,16 +97,31 @@ describe("who may connect", () => {
       expect((await send("/api/summary", { cookie })).status).toBe(401);
 
     const signIn = server.signInUrl.slice(server.origin.length);
-    const token = signIn.slice("/?t=".length);
-    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    expect(signIn).toMatch(/^\/\?t=[0-9a-f]{64}$/);
     const reply = await send(signIn);
     expect(reply.status).toBe(303);
     expect(reply.headers.location).toBe("/");
-    expect(reply.headers["set-cookie"]).toEqual([
-      `${name}=${token}; HttpOnly; SameSite=Strict; Path=/`,
-    ]);
-    const cookie = `other=1; ${name}=${token}`;
+    const [set = ""] = reply.headers["set-cookie"] ?? [];
+    expect(set).toMatch(
+      /^tracedeck_\d+=[0-9a-f]{64}; HttpOnly; SameSite=Strict; Path=\/$/,
+    );
+    const cookie = `other=1; ${set.split(";")[0] ?? ""}`;
     expect((await send("/", { cookie })).body).toContain('<div id="root">');
+  });
+
+  test("a sign-in link works once, and is not the session token", async () => {
+    const { send, server, cookie } = await start();
+    const signIn = server.signInUrl.slice(server.origin.length);
+    expect(cookie).not.toContain(signIn.slice("/?t=".length));
+    expect((await send(signIn)).status).toBe(303);
+    expect((await send(signIn)).status).toBe(401);
+    // Going back in a browser that is signed in must not fail, nor leave the link there.
+    const again = await send(signIn, { cookie });
+    expect([again.status, again.headers.location]).toEqual([303, "/"]);
+    expect(again.headers["set-cookie"]).toBeUndefined();
+    const next = server.signInUrl.slice(server.origin.length);
+    expect(next).not.toBe(signIn);
+    expect((await send(next)).status).toBe(303);
   });
 
   test("POST, PUT, DELETE and other methods get 405", async () => {
@@ -183,7 +198,7 @@ describe("who may connect", () => {
 
 describe("what it sends", () => {
   const CSP =
-    "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'";
 
   test("security headers are on every response", async () => {
     const { send, server, cookie } = await start();
@@ -215,6 +230,8 @@ describe("what it sends", () => {
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
         "cache-control": "no-store",
+        "cross-origin-resource-policy": "same-origin",
+        "cross-origin-opener-policy": "same-origin",
       });
       expect(Object.keys(headers).join()).not.toContain("access-control");
     }

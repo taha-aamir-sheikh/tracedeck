@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   buildSessions,
   planLimits,
@@ -14,6 +14,8 @@ import { statusPath, type SavedStatus } from "./status.js";
 
 export interface StoreOptions {
   readonly home: string;
+  /** Claude Code's own folder, if it was moved with CLAUDE_CONFIG_DIR. */
+  readonly claudeFolder?: string | undefined;
   readonly onProgress: OnProgress;
   readonly warn: (message: string) => void;
 }
@@ -28,8 +30,14 @@ export interface SessionLog {
 
 const SAVE_EVERY_MS = 60_000;
 
-const pathsIn = (home: string) => ({
-  projects: join(home, ".claude", "projects"),
+export const projectsFolder = (home: string, claudeFolder?: string): string =>
+  join(
+    claudeFolder ? resolve(claudeFolder) : join(home, ".claude"),
+    "projects",
+  );
+
+const pathsIn = ({ home, claudeFolder }: StoreOptions) => ({
+  projects: projectsFolder(home, claudeFolder),
   cache: join(home, ".tracedeck", "cache.json"),
   config: join(home, ".tracedeck", "config.json"),
   status: statusPath(home),
@@ -49,8 +57,11 @@ export class LogStore {
   #savedAt = Date.now();
   #unsaved: boolean;
 
-  private constructor(home: string, config: Config, logs: LoadedLogs) {
-    const paths = pathsIn(home);
+  private constructor(
+    paths: ReturnType<typeof pathsIn>,
+    config: Config,
+    logs: LoadedLogs,
+  ) {
     this.projects = paths.projects;
     this.unreadable = logs.unreadable;
     this.#configPath = paths.config;
@@ -64,13 +75,13 @@ export class LogStore {
 
   /** Returns null when there is no logs folder. */
   static async open(options: StoreOptions): Promise<LogStore | null> {
-    const { home, onProgress, warn } = options;
-    const paths = pathsIn(home);
+    const { onProgress, warn } = options;
+    const paths = pathsIn(options);
     const config = await loadConfig(paths.config, warn);
     try {
       const cache = await readCache(paths.cache);
       const logs = await loadLogs(paths.projects, cache, onProgress);
-      return new LogStore(home, config, logs);
+      return new LogStore(paths, config, logs);
     } catch {
       return null;
     }

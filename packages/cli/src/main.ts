@@ -5,6 +5,12 @@ import { readStatusLine, statusLineSetup } from "./statusline.js";
 
 const args = process.argv.slice(2);
 
+// Node would print the whole error, whose message can quote text from a log.
+process.on("uncaughtException", (error) => {
+  process.stderr.write(`TraceDeck stopped after an error (${error.name}).\n`);
+  process.exit(1);
+});
+
 async function statusLine(): Promise<void> {
   const text = args.includes("--setup")
     ? statusLineSetup(fileURLToPath(import.meta.url))
@@ -19,6 +25,7 @@ async function command(): Promise<void> {
   ]);
   process.exitCode = await run(args, {
     home: homedir(),
+    claudeFolder: process.env["CLAUDE_CONFIG_DIR"],
     now: Date.now,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     out: (text) => process.stdout.write(`${text}\n`),

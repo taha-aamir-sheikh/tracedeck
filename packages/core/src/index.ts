@@ -1,5 +1,6 @@
 export { emptySummary, summarize, type FileSummary } from "./summary.js";
 export { redact, redactDeep } from "./redact.js";
+export { plainLine, showHidden } from "./unicode.js";
 export { PRICING, modelInfo, usageOf, type Usage } from "./pricing.js";
 export type { PluginUse } from "./plugins.js";
 export { dailyData, type DailyUse } from "./dailyData.js";

@@ -1,13 +1,9 @@
-import { redact } from "@tracedeck/core";
+import { plainLine, redact } from "@tracedeck/core";
 
-/** Removes control and invisible characters, so text from logs cannot drive the terminal. */
-export const clean = (text: string): string =>
-  text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "");
-
-/** JSON that is still valid but has those same characters written as \u escapes. */
+/** JSON that is still valid but has control and invisible characters written as \u escapes. */
 export const safeJson = (value: unknown): string =>
   JSON.stringify(value, null, 2).replace(
-    /[^\P{Cc}\n]|[\p{Cf}\p{Zl}\p{Zp}]/gu,
+    /[^\P{Cc}\n]|[\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu,
     (character) =>
       character
         .split("")
@@ -19,7 +15,7 @@ const MAX_CELL = 48;
 
 function cell(text: string): string {
   // Before cutting, because half a secret would no longer be recognized.
-  const safe = clean(redact(text));
+  const safe = plainLine(redact(text));
   return safe.length > MAX_CELL ? `${safe.slice(0, MAX_CELL - 3)}...` : safe;
 }
 

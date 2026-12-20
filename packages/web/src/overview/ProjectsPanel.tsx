@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Loadable } from "../api.js";
 import { Meter } from "../charts/Meter.js";
 import { compact, count, duration, percent, usd } from "../format.js";
-import { useNames } from "../names.js";
+import { PlaceName, useNames } from "../names.js";
 import {
   Empty,
   Loaded,
@@ -57,7 +57,9 @@ function Projects({ projects }: Pick<SummaryData, "projects">) {
           <tbody>
             {shown.map(({ project, sessions, activeMs, usage }) => (
               <tr key={project}>
-                <td>{names.project(project)}</td>
+                <td>
+                  <PlaceName name={names.project(project)} />
+                </td>
                 <td className="number">{count(sessions)}</td>
                 <td className="number">{duration(activeMs)}</td>
                 <td className="number">{compact(usage.tokens.output)}</td>

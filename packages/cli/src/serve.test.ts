@@ -11,7 +11,7 @@ import {
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { readOptions } from "./args.js";
 import { removeStaleLinks } from "./linkFile.js";
 import { openerFor } from "./openBrowser.js";
@@ -67,24 +67,36 @@ describe("tracedeck without a command", () => {
     await expect(fetch(origin())).rejects.toThrow();
   });
 
-  test("--no-open saves a private link instead of printing the token", async () => {
-    let path = "";
-    const code = await run(
-      ["--no-open"],
-      environment({
-        openBrowser: () => Promise.reject(new Error("must not open")),
-        stopped: async () => {
-          path = /saved in (.+)/.exec(out)?.[1] ?? "";
-          const link = (await readFile(path, "utf8")).trim();
-          expect((await fetch(link, { redirect: "manual" })).status).toBe(303);
-          expect(out).not.toContain(link.split("=")[1]);
-        },
-      }),
-    );
-    expect(code).toBe(0);
-    expect(path).toContain(join(home, ".tracedeck"));
-    expect(existsSync(path)).toBe(false);
-  });
+  test(
+    "--no-open saves a private link instead of printing the token",
+    { timeout: 20_000 },
+    async () => {
+      let path = "";
+      const code = await run(
+        ["--no-open"],
+        environment({
+          openBrowser: () => Promise.reject(new Error("must not open")),
+          stopped: async () => {
+            path = /saved in (.+)/.exec(out)?.[1] ?? "";
+            const link = (await readFile(path, "utf8")).trim();
+            const open = async (url: string): Promise<number> =>
+              (await fetch(url, { redirect: "manual" })).status;
+            expect(await open(link)).toBe(303);
+            expect(await open(link)).toBe(401);
+            await vi.waitFor(async () => {
+              const next = (await readFile(path, "utf8")).trim();
+              expect(next).not.toBe(link);
+              expect(await open(next)).toBe(303);
+            }, 10_000);
+            expect(out).not.toContain(link.split("=")[1]);
+          },
+        }),
+      );
+      expect(code).toBe(0);
+      expect(path).toContain(join(home, ".tracedeck"));
+      expect(existsSync(path)).toBe(false);
+    },
+  );
 
   test("saves the link too when the browser cannot be opened", async () => {
     await run([], environment({ openBrowser: () => Promise.resolve(false) }));

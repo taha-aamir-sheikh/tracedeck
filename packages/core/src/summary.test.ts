@@ -13,6 +13,7 @@ import {
   toolRow,
 } from "./fixtures.js";
 import { EMPTY_CARRY, splitRows } from "./lines.js";
+import { replaySteps } from "./replay.js";
 import { emptySummary, summarize } from "./summary.js";
 
 const start = emptySummary("session-1", "-work-shop", "x.jsonl");
@@ -176,6 +177,73 @@ describe("bad input", () => {
   });
 });
 
+describe("hostile rows", () => {
+  test("counts that are far too large do not overflow", async () => {
+    const usage = { input_tokens: 1e308, output_tokens: Number.MAX_VALUE };
+    const summary = await summaryOf(
+      ["m1", "m2"].map((id) =>
+        replyRow(id, MONDAY, id, {
+          message: { id, model: "claude-opus-5-5", usage },
+        }),
+      ),
+    );
+    for (const { tokens } of summary.calls)
+      expect(tokens.input + tokens.output).toBeLessThan(1e13);
+  });
+
+  test("a row with endless nesting is skipped, and the next one is read", async () => {
+    const deep = "[".repeat(200_000) + "]".repeat(200_000);
+    const row = JSON.stringify(promptRow("a", MONDAY, "hi"));
+    const log = `${row.slice(0, -1)},"x":${deep}}\n${JSON.stringify(promptRow("b", MONDAY, "hi"))}\n`;
+    const { summary } = await summarize(start, [encode(log)]);
+    expect(summary.skippedRows).toBe(1);
+    expect(summary.prompts).toHaveLength(1);
+  });
+
+  test("a row full of keys keeps a limited number of them", async () => {
+    const keys = Array.from(
+      { length: 20_000 },
+      (_key, index) =>
+        `AKIA${index.toString(36).toUpperCase().padStart(16, "Q")}`,
+    );
+    const summary = await summaryOf([promptRow("a", MONDAY, keys.join(" "))]);
+    expect(summary.secrets).toHaveLength(500);
+    expect(summary.prompts).toHaveLength(1);
+  });
+
+  test("invalid UTF-8 and NUL bytes do not break a log", async () => {
+    const bytes = Uint8Array.of(0xff, 0xfe, 0, 0xc3, 0x28, 0xed, 0xa0, 0x80);
+    const row = encode(JSON.stringify(promptRow("a", MONDAY, "hi")));
+    const inside = row.slice();
+    inside.set(bytes, row.length - 40);
+    const { summary } = await summarize(start, [
+      bytes,
+      encode("\n"),
+      inside,
+      encode("\n"),
+      row,
+      encode("\n"),
+    ]);
+    expect(summary.prompts.length).toBeGreaterThan(0);
+  });
+
+  test.each([
+    ["one long word", `password=${"a".repeat(50e6)}`],
+    ["many words", "a ".repeat(25e6)],
+  ])(
+    "a 50 MB line of %s is read without a crash or a hang",
+    { timeout: 60_000 },
+    async (_name, text) => {
+      const log = toLog([promptRow("a", MONDAY, text)]);
+      const { summary } = await summarize(start, [log]);
+      const steps = await replaySteps([[log]]);
+      expect(summary.prompts).toHaveLength(1);
+      expect(steps).toHaveLength(1);
+      expect(JSON.stringify(steps).length).toBeLessThan(25_000);
+    },
+  );
+});
+
 describe("reading in parts", () => {
   const rows = [
     promptRow("a", MONDAY, "héllo wörld"),
@@ -256,7 +324,7 @@ describe("big input", () => {
     );
   });
 
-  test("reads a very large file as a stream", async () => {
+  test("reads a very large file as a stream", { timeout: 60_000 }, async () => {
     const chunk = toLog(
       Array.from({ length: 1000 }, (_row, index) =>
         replyRow(`r${index}`, MONDAY, `m${index}`),

@@ -570,13 +570,18 @@ h3 {
   overflow-wrap: anywhere;
 }
 
-.secret {
+.secret,
+.look-alike {
   border: 1px solid var(--line);
   border-radius: 4px;
   color: var(--secondary);
   font: 11px var(--mono);
   padding: 0 4px;
   white-space: nowrap;
+}
+
+.look-alike {
+  border-color: var(--warning);
 }
 
 .added {

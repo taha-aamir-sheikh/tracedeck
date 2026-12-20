@@ -5,8 +5,10 @@ import {
   asString,
   asTime,
   isRecord,
+  isTooDeep,
   type Json,
 } from "./json.js";
+import { redact } from "./redact.js";
 import type { Tokens } from "./tokens.js";
 
 const ROW_TYPES = ["user", "assistant", "system", "attachment"] as const;
@@ -49,12 +51,15 @@ function parseJson(bytes: Uint8Array): Json | null {
 export function readRow(bytes: Uint8Array): LogRow | "other" | null {
   if (isOtherType(bytes)) return "other";
   const json = parseJson(bytes);
-  if (!json) return null;
+  if (!json || isTooDeep(json)) return null;
   const type = rowType(asString(json["type"]));
   if (!type) return "other";
   const at = asTime(Date.parse(asString(json["timestamp"]) ?? ""));
   const id = asString(json["uuid"]);
-  return at === null || !id ? null : { type, id, at, json };
+  // Ids are saved in the cache and used to find rows again, so one with a secret is no id.
+  return at === null || !id || redact(id) !== id
+    ? null
+    : { type, id, at, json };
 }
 
 const messageBlocks = (row: LogRow): Json[] => {

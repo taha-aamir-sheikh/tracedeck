@@ -61,16 +61,16 @@ const isInside = (folder: string, path: string): boolean => {
 /** Writes only new files, and nothing in Claude Code's own folder. */
 async function writeNewFile(
   out: string,
-  home: string,
+  claudeFolders: readonly string[],
   text: string,
 ): Promise<string> {
   const wanted = resolve(out);
   const folder = await realpath(dirname(wanted)).catch(() => {
     throw new Error(`There is no folder ${dirname(wanted)}.`);
   });
-  const claude = join(home, ".claude");
-  if (isInside(await realpath(claude).catch(() => claude), folder))
-    throw new Error("TraceDeck never writes in Claude Code's folder.");
+  for (const claude of claudeFolders)
+    if (isInside(await realpath(claude).catch(() => claude), folder))
+      throw new Error("TraceDeck never writes in Claude Code's folder.");
   const path = join(folder, basename(wanted));
   try {
     await writeFile(path, text, { flag: "wx", mode: 0o600 });
@@ -98,6 +98,7 @@ export async function exportData(
     env.out(text.trimEnd());
     return;
   }
-  const path = await writeNewFile(options.out, env.home, text);
+  const claudeFolders = [join(env.home, ".claude"), dirname(store.projects)];
+  const path = await writeNewFile(options.out, claudeFolders, text);
   env.err(`Wrote ${rows.length} rows to ${path}\n`);
 }

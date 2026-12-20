@@ -14,14 +14,26 @@ const MAX_OUTPUT = 2000;
 const MAX_SIDE = 990;
 const MAX_SIDE_LINES = 12;
 
+/** Far more than is ever shown of one text. Some logged texts are 50 MB long. */
+const MAX_READ = 200_000;
+const MAX_WORD = 10_000;
+
+/** The start of a very long text, up to the end of a word, so no secret is cut in half. */
+function startOf(text: string): string {
+  if (text.length <= MAX_READ) return redact(text);
+  const safe = redact(text.slice(0, MAX_READ));
+  const words = safe.slice(0, -MAX_WORD);
+  return words + safe.slice(-MAX_WORD).split(/\s/).slice(0, -1).join(" ");
+}
+
 /** Redacts before cutting, because half a secret would no longer be recognized. */
 export function shorten(text: string, max: number): string {
-  const safe = redact(text);
+  const safe = startOf(text);
   return safe.length > max ? `${safe.slice(0, max - 3)}...` : safe;
 }
 
 export const oneLine = (text: string, max: number): string =>
-  shorten(withoutTags(redact(text)).replace(/\s+/g, " ").trim(), max);
+  shorten(withoutTags(startOf(text)).replace(/\s+/g, " ").trim(), max);
 
 /** As many of the first lines as fit, but at least a part of one. */
 function firstLines(lines: readonly string[]): string[] {
