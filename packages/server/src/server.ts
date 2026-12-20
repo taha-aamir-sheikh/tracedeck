@@ -5,11 +5,13 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
-import { BadRequest, readApi } from "./api.js";
+import { BadRequest, CONFIG_PATH, isFirstScreen, readApi } from "./api.js";
+import { parseConfig, parseJson } from "./config.js";
 import {
   cookieName,
   hasValidCookie,
   isFromThisServer,
+  isOwnWrite,
   newToken,
   sameToken,
   SECURITY_HEADERS,
@@ -80,14 +82,48 @@ const sendText = (
   send(response, status, "text/plain; charset=utf-8", text);
 };
 
-/** Starts the read-only server on this computer only, on a free port if the given one is taken. */
+/** A config is far smaller, so anything longer is wrong. */
+const MAX_BODY_BYTES = 4096;
+
+async function readBody(request: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+  }
+  // Only now, because an answer before the end of the body would not arrive.
+  if (size > MAX_BODY_BYTES) throw new BadRequest("The body is too long.");
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/** Starts the server on this computer only, on a free port if the given one is taken. */
 export async function startServer(
   options: ServerOptions,
 ): Promise<LocalServer> {
   const { store, now, timeZone } = options;
   const token = newToken();
+  const csrf = newToken();
   const webFiles = loadWebFiles();
   const prompts = promptReader(store);
+
+  let firstScreen = Promise.resolve();
+
+  /** The only thing this server ever writes for a page. */
+  const writeConfig = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> => {
+    if (!isOwnWrite(request, csrf)) {
+      sendText(response, 403, "Forbidden");
+      return;
+    }
+    const config = parseConfig(parseJson(await readBody(request)));
+    if (!config) throw new BadRequest("This is not a valid config.");
+    await store.setConfig(config);
+    sendText(response, 204, "");
+    live.changed();
+  };
 
   const answer = async (
     request: IncomingMessage,
@@ -99,12 +135,16 @@ export async function startServer(
       sendText(response, 403, "Forbidden");
       return;
     }
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      response.setHeader("Allow", "GET, HEAD");
+    const [path = "", query = ""] = (request.url ?? "").split("?", 2);
+    const isWrite = request.method === "PUT" && path === CONFIG_PATH;
+    if (!isWrite && request.method !== "GET" && request.method !== "HEAD") {
+      response.setHeader(
+        "Allow",
+        path === CONFIG_PATH ? "GET, HEAD, PUT" : "GET, HEAD",
+      );
       sendText(response, 405, "Method not allowed");
       return;
     }
-    const [path = "", query = ""] = (request.url ?? "").split("?", 2);
     const params = new URLSearchParams(query);
     if (path === "/" && sameToken(params.get("t"), token)) {
       response.setHeader(
@@ -119,6 +159,10 @@ export async function startServer(
       sendText(response, 401, "Open TraceDeck with the link it gave you.");
       return;
     }
+    if (isWrite) {
+      await writeConfig(request, response);
+      return;
+    }
     if (path === "/api/live") {
       response.writeHead(200, { "Content-Type": "text/event-stream" });
       if (request.method === "HEAD") response.end();
@@ -130,11 +174,27 @@ export async function startServer(
       send(response, 200, file.type, file.body);
       return;
     }
-    const data = await readApi(
-      { store, prompts, now: now(), timeZone },
-      path,
-      params,
-    );
+    const gone = new AbortController();
+    response.on("close", () => {
+      gone.abort();
+    });
+    const source = {
+      store,
+      prompts,
+      now: now(),
+      timeZone,
+      csrf,
+      gone: gone.signal,
+    };
+    // A page asks for everything at once, and long calculations would hold up its first screen.
+    if (!isFirstScreen(params)) await firstScreen;
+    const reading = readApi(source, path, params);
+    if (isFirstScreen(params))
+      firstScreen = reading.then(
+        () => undefined,
+        () => undefined,
+      );
+    const data = await reading;
     if (data === null) sendText(response, 404, "Not found");
     else send(response, 200, "application/json", safeJson(data));
   };

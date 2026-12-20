@@ -35,6 +35,17 @@ export function hasValidCookie(
     );
 }
 
+/** A page cannot read this from another origin, so only our own page can send it back. */
+export const CSRF_HEADER = "x-tracedeck-csrf";
+
+/** Browsers send the origin with every write, so a write without one is not from our page. */
+export const isOwnWrite = (
+  { headers }: IncomingMessage,
+  csrfToken: string,
+): boolean =>
+  headers.origin !== undefined &&
+  sameToken(headers[CSRF_HEADER]?.toString() ?? null, csrfToken);
+
 /** Stops other websites, including ones that point their own name at 127.0.0.1. */
 export function isFromThisServer(
   { headers }: IncomingMessage,

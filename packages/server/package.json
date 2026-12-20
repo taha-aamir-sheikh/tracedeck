@@ -8,8 +8,14 @@
     "node": ">=20.19.0"
   },
   "exports": {
-    "types": "./dist/index.d.ts",
-    "default": "./dist/index.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./status": {
+      "types": "./dist/status.d.ts",
+      "default": "./dist/status.js"
+    }
   },
   "dependencies": {
     "@tracedeck/core": "workspace:*"

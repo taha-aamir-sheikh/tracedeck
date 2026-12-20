@@ -15,12 +15,14 @@ export interface Reply {
 export interface Harness {
   readonly server: LocalServer;
   readonly log: string;
+  readonly home: string;
   readonly cookie: string;
   /** Sends exactly this path, without the clean-up that `fetch` does. */
   readonly send: (
     path: string,
     headers?: Record<string, string>,
     method?: string,
+    body?: string,
   ) => Promise<Reply>;
   /** GET with the right cookie. */
   readonly get: (path: string) => Promise<Reply>;
@@ -53,26 +55,27 @@ export async function startHarness(
     await rm(home, { recursive: true, force: true });
   });
 
-  const send: Harness["send"] = (path, headers = {}, method = "GET") =>
+  const send: Harness["send"] = (path, headers = {}, method = "GET", body) =>
     new Promise((resolve, reject) => {
       const { port, address: host } = server.address;
       request({ host, port, path, method, headers }, (response) => {
-        let body = "";
+        let received = "";
         response.setEncoding("utf8");
-        response.on("data", (chunk: string) => (body += chunk));
+        response.on("data", (chunk: string) => (received += chunk));
         response.on("end", () => {
-          const { statusCode: status = 0, headers: received } = response;
-          resolve({ status, headers: received, body });
+          const { statusCode: status = 0, headers } = response;
+          resolve({ status, headers, body: received });
         });
       })
         .on("error", reject)
-        .end();
+        .end(body);
     });
   const signIn = await send(server.signInUrl.slice(server.origin.length));
   const cookie = signIn.headers["set-cookie"]?.[0]?.split(";")[0] ?? "";
   return {
     server,
     log,
+    home,
     cookie,
     send,
     get: (path) => send(path, { cookie }),

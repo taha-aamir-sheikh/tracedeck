@@ -28,6 +28,9 @@ const API = [
   "/api/limits",
   "/api/sessions",
   "/api/sessions/session-1",
+  "/api/daily",
+  "/api/secrets",
+  "/api/config",
 ];
 
 /** Opens the live stream and gives what arrives until `isDone`. */
