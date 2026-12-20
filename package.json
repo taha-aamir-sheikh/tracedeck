@@ -8,13 +8,14 @@
     "node": ">=20.19.0"
   },
   "scripts": {
-    "typecheck": "pnpm -r typecheck",
+    "build": "tsc -b packages/cli",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "vitest run",
-    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm audit --prod"
+    "test": "vitest run src",
+    "verify": "pnpm build && pnpm lint && pnpm test && pnpm audit --prod"
   },
   "devDependencies": {
+    "@types/node": "20.19.43",
     "eslint": "10.17.0",
     "prettier": "3.10.3",
     "typescript": "6.0.3",

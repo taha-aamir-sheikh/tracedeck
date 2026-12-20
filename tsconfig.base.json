@@ -3,10 +3,10 @@
     "target": "ES2023",
     "lib": ["ES2023"],
     "module": "NodeNext",
-    "types": [],
+    "types": ["node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "composite": true
   }
 }
