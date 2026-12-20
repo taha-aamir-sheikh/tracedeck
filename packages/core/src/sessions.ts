@@ -2,7 +2,7 @@ import { mergeSpans, spanTotal, type Span } from "./spans.js";
 import type {
   Call,
   FileSummary,
-  HiddenSecrets,
+  HiddenSecret,
   LimitHit,
   Prompt,
   SessionError,
@@ -19,8 +19,10 @@ interface SessionParts {
   readonly prompts: readonly Prompt[];
   readonly errors: readonly SessionError[];
   readonly limits: readonly LimitHit[];
-  readonly secrets: readonly HiddenSecrets[];
+  readonly secrets: readonly HiddenSecret[];
   readonly filesTouched: readonly string[];
+  /** The main log and those of subagents. */
+  readonly logs: readonly FileSummary[];
 }
 
 export interface Session extends SessionParts {
@@ -163,6 +165,7 @@ export function buildSessions(
       limits: group.flatMap((file) => file.limits).sort(byTime),
       secrets: unseen((file) => file.secrets),
       filesTouched: [...new Set(group.flatMap((file) => file.filesTouched))],
+      logs: group,
     });
     return session ?? [];
   });

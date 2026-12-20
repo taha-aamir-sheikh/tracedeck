@@ -15,6 +15,14 @@
     "./fixtures": {
       "types": "./dist/fixtures.d.ts",
       "default": "./dist/fixtures.js"
+    },
+    "./mask": {
+      "types": "./dist/mask.d.ts",
+      "default": "./dist/mask.js"
+    },
+    "./export": {
+      "types": "./dist/exportRows.d.ts",
+      "default": "./dist/exportRows.js"
     }
   }
 }

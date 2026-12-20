@@ -9,7 +9,7 @@ import {
 } from "./json.js";
 import type { Tokens } from "./tokens.js";
 
-const ROW_TYPES = ["user", "assistant", "system"] as const;
+const ROW_TYPES = ["user", "assistant", "system", "attachment"] as const;
 
 /** A dated log row of a type that TraceDeck reads. */
 export interface LogRow {
@@ -100,9 +100,6 @@ export function typedTexts(row: LogRow): string[] | null {
   return typed ? texts.filter((text) => !text.startsWith("<ide_")) : null;
 }
 
-/** Longer tool outputs are only partly shown, and searching them all would be slow. */
-const LARGE_OUTPUT = 1000;
-
 export function textOf(content: unknown): string {
   if (typeof content === "string") return content;
   return asRecords(content)
@@ -110,23 +107,29 @@ export function textOf(content: unknown): string {
     .join("\n");
 }
 
-/** The text of a row that a replay can show, without large tool outputs. */
-export function shownText(row: LogRow): string {
-  const outputs = blocksOf(row, "tool_result").flatMap((result) => {
-    const output = textOf(result["content"]);
-    return output.length > LARGE_OUTPUT && result["is_error"] !== true
-      ? []
-      : output;
-  });
-  const typed = row.type === "user" ? (typedTexts(row) ?? []) : [];
-  const replied =
-    row.type === "assistant"
-      ? blocksOf(row, "text").flatMap((block) => asString(block["text"]) ?? [])
-      : [];
-  const inputs = blocksOf(row, "tool_use").map((tool) =>
-    JSON.stringify(tool["input"] ?? ""),
+/** Images as text. They hold no secrets that could be found, and fill most of some logs. */
+const isImageData = (name: string, value: unknown): boolean =>
+  (name === "data" || name === "base64") &&
+  typeof value === "string" &&
+  value.length > 5000;
+
+/** A logged value as text, to search it. */
+export const searchable = (value: unknown): string =>
+  JSON.stringify(value ?? "", (name, item: unknown) =>
+    isImageData(name, item) ? "" : item,
   );
-  return [...typed, ...replied, ...inputs, ...outputs].join("\n");
+
+/** Text that comes with a row but is not shown in the replay, such as an attached file. */
+export function sideText(row: LogRow): string {
+  const isResult = blocksOf(row, "tool_result").length > 0;
+  return searchable([
+    row.json["toolUseResult"],
+    row.json["attachment"],
+    row.json["content"],
+    row.type === "user" && !isResult
+      ? asRecord(row.json["message"])["content"]
+      : blocksOf(row, "thinking").map((block) => block["thinking"]),
+  ]);
 }
 
 /** The usage logged with a reply. Every row of one reply repeats it. */

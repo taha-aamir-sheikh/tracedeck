@@ -8,17 +8,17 @@ import {
 } from "./excerpt.js";
 import { asRecord, asString, type Json } from "./json.js";
 import { rowsIn } from "./lines.js";
+import { partsOf, type RowPart } from "./parts.js";
 import { iso } from "./reportQuery.js";
 import {
-  blocksOf,
   changedFile,
   readRow,
   replyTokens,
   textOf,
   typedTexts,
-  wasDenied,
   type LogRow,
 } from "./rows.js";
+import { titleOf } from "./title.js";
 import type { Tokens } from "./tokens.js";
 
 type LogBytes = AsyncIterable<Uint8Array> | Iterable<Uint8Array>;
@@ -127,8 +127,25 @@ class Timeline {
   add(row: LogRow): void {
     if (this.#seenRows.has(row.id)) return;
     this.#seenRows.add(row.id);
-    if (row.type === "user") this.#addUserRow(row);
-    if (row.type === "assistant") this.#addAssistantRow(row);
+    const parts = partsOf(row);
+    for (const part of parts) this.#addPart(row, part, parts.length === 1);
+  }
+
+  #addPart(row: LogRow, part: RowPart, isOnly: boolean): void {
+    if (part.kind === "tool") this.#addTool(row, part.tool);
+    else if (part.kind === "result") this.#addResult(row, part, isOnly);
+    else if (part.kind === "api-error")
+      this.#push(
+        row,
+        "error",
+        part.limited ? "Plan limit reached" : "API error",
+        { output: excerpt(part.text) },
+      );
+    else
+      this.#push(row, part.kind, part.text, {
+        text: shorten(part.text, MAX_TEXT),
+        tokens: part.kind === "reply" ? this.#newTokens(row) : null,
+      });
   }
 
   #push(
@@ -158,24 +175,18 @@ class Timeline {
     return step;
   }
 
-  #addUserRow(row: LogRow): void {
-    const results = blocksOf(row, "tool_result");
-    for (const result of results)
-      this.#addResult(row, result, results.length === 1);
-    const text = typedTexts(row)?.join("\n");
-    if (text && results.length === 0)
-      this.#push(row, "prompt", text, { text: shorten(text, MAX_TEXT) });
-  }
-
-  #addResult(row: LogRow, result: Json, isOnly: boolean): void {
+  #addResult(
+    row: LogRow,
+    { result, failed }: Extract<RowPart, { kind: "result" }>,
+    isOnly: boolean,
+  ): void {
     const output = excerpt(textOf(result["content"]));
     const step = this.#openTools.get(asString(result["tool_use_id"]) ?? "");
-    const failed = result["is_error"] === true;
     if (step) {
-      step.failed = failed;
-      step.worked = !failed;
+      step.failed = result["is_error"] === true;
+      step.worked = !step.failed;
     }
-    if (failed && !wasDenied(row)) {
+    if (failed) {
       const reason = reasonOf(output.head);
       this.#push(
         row,
@@ -186,29 +197,9 @@ class Timeline {
     } else if (step) {
       step.output = output;
       // The details are logged per row, so they fit only a row with one result.
-      if (step.kind === "edit" && !failed && isOnly)
+      if (step.kind === "edit" && step.worked && isOnly)
         step.diff = loggedDiff(row.json["toolUseResult"]) ?? step.diff;
     }
-  }
-
-  #addAssistantRow(row: LogRow): void {
-    const message = asRecord(row.json["message"]);
-    const text = textOf(message["content"]);
-    if (row.json["isApiErrorMessage"] === true) {
-      const limited = row.json["error"] === "rate_limit";
-      this.#push(row, "error", limited ? "Plan limit reached" : "API error", {
-        output: excerpt(text),
-      });
-      return;
-    }
-    if (message["model"] === "<synthetic>") return;
-    if (text) {
-      this.#push(row, "reply", text, {
-        text: shorten(text, MAX_TEXT),
-        tokens: this.#newTokens(row),
-      });
-    }
-    for (const tool of blocksOf(row, "tool_use")) this.#addTool(row, tool);
   }
 
   #addTool(row: LogRow, tool: Json): void {
@@ -264,32 +255,45 @@ function toSteps(drafts: readonly StepDraft[]): ReplayStep[] {
     .reverse();
 }
 
-/** Reads a session's logs into ordered steps. All text is redacted and shortened. */
+/** Rows can be logged a little later than rows that came after them. */
+const LATE_MS = 60_000;
+
+/**
+ * Reads a session's logs into ordered steps. All text is redacted and shortened. Logs can
+ * be gigabytes long, so with `until` it stops early and gives only the steps up to then.
+ */
 export async function replaySteps(
   files: Iterable<LogBytes>,
+  until = Infinity,
 ): Promise<ReplayStep[]> {
   const timeline = new Timeline();
   for (const file of files) {
     for await (const bytes of rowsIn(file)) {
       const row = readRow(bytes);
-      if (row && row !== "other") timeline.add(row);
+      if (!row || row === "other") continue;
+      if (row.at > until + LATE_MS) break;
+      timeline.add(row);
     }
   }
-  return toSteps(timeline.steps.sort((a, b) => a.at - b.at));
+  return toSteps(
+    timeline.steps.filter(({ at }) => at <= until).sort((a, b) => a.at - b.at),
+  );
 }
 
-/** Finds a prompt by its row id and gives it as one short, redacted line. */
+/** Finds a prompt by its row id and gives it as one short, redacted line, or as a title. */
 export async function findPrompt(
   file: LogBytes,
   id: string,
+  as: "line" | "title" = "line",
 ): Promise<string | null> {
   for await (const bytes of rowsIn(file)) {
     // Parsing is slow and prompts are rare, so first check that the id is there at all.
     const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
     if (!raw.includes(id)) continue;
     const row = readRow(bytes);
-    if (row && row !== "other" && row.id === id)
-      return oneLine(typedTexts(row)?.join(" ") ?? "", MAX_TITLE);
+    if (!row || row === "other" || row.id !== id) continue;
+    const text = typedTexts(row)?.join(" ") ?? "";
+    return as === "title" ? titleOf(text) : oneLine(text, MAX_TITLE);
   }
   return null;
 }
