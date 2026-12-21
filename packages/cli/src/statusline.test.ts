@@ -47,7 +47,9 @@ describe("the line", () => {
     const old = { ...SAVED, savedAt: NOW - 11 * 60_000 };
     const over = { ...SAVED, windowEnd: NOW - 1 };
     for (const saved of [old, null])
-      expect(line(input, saved)).toBe("TraceDeck · ctx 42% · ≈$22.96 at API prices");
+      expect(line(input, saved)).toBe(
+        "TraceDeck · ctx 42% · ≈$22.96 at API prices",
+      );
     expect(line(input, over)).toBe(
       "TraceDeck · ctx 42% · active 45m · ≈$22.96 at API prices",
     );
