@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { linksIn } from "./markdown-links.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const external = process.argv.includes("--external");
@@ -18,17 +19,6 @@ const AFTER_LAUNCH = [
 const markdown = readdirSync(root, { recursive: true })
   .filter((name) => name.endsWith(".md"))
   .filter((name) => !/node_modules|^\.|[\\/]\.|dist/.test(name));
-
-const linksIn = (text) => {
-  const visible = text
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/```[\s\S]*?```/g, "");
-  return [
-    ...visible.matchAll(/\]\(([^)\s]+)\)/g),
-    ...visible.matchAll(/^\[[^\]]+\]:\s*(\S+)/gm),
-    ...visible.matchAll(/<(https?:\/\/[^>]+)>/g),
-  ].map(([, link]) => link);
-};
 
 async function reachable(url) {
   for (const method of ["HEAD", "GET"]) {
