@@ -9,13 +9,16 @@ import { Link, sessionPath } from "../router.js";
 import { CopyButton, Empty, Loaded } from "../ui.js";
 import { secretType } from "./secretTypes.js";
 
-type Group = "attention" | "test" | "examples" | "dismissed";
+type Group = "attention" | "maybe" | "test" | "examples" | "dismissed";
 
-/** A real key must never be hidden by a guess, so only sure test values leave the first group. */
-export const groupOf = ({ dismissed, test }: SecretReport): Group => {
+/** A value found only by a name such as DB_PASSWORD. Every known shape has a type of its own. */
+const NAME_ONLY = "secret";
+
+/** A real key must never be hidden by a guess, so only sure test values and name-only finds leave the first group. */
+export const groupOf = ({ dismissed, test, type }: SecretReport): Group => {
   if (dismissed) return "dismissed";
-  if (test === null) return "attention";
-  return test === "documentation" ? "examples" : "test";
+  if (test !== null) return test === "documentation" ? "examples" : "test";
+  return type === NAME_ONLY ? "maybe" : "attention";
 };
 
 export const needAttention = (secrets: readonly SecretReport[]): number =>
@@ -24,6 +27,12 @@ export const needAttention = (secrets: readonly SecretReport[]): number =>
 /** Each group's title, and its words in the summary for one finding and for more. */
 const GROUPS: readonly (readonly [Group, string, string, string])[] = [
   ["attention", "Need attention", "needs attention", "need attention"],
+  [
+    "maybe",
+    "Maybe: found by name only",
+    "found by name only",
+    "found by name only",
+  ],
   [
     "test",
     "Look like test values",
@@ -271,7 +280,7 @@ function Groups({
   });
 }
 
-/** "3 need attention · 9 look like test values · 4 dismissed" */
+/** "3 need attention · 2 found by name only · 9 look like test values · 4 dismissed" */
 export function summaryLine(findings: readonly SecretReport[]): string {
   const parts = GROUPS.flatMap(([group, , one, many]) => {
     const found = findings.filter((finding) => groupOf(finding) === group);
