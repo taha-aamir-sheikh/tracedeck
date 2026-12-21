@@ -3,6 +3,8 @@ dist/
 coverage/
 *.log
 *.tgz
+.pack/
+demo-dist/
 .env*
 .DS_Store
 .claude/settings.local.json

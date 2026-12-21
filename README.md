@@ -1,94 +1,102 @@
 # TraceDeck
 
-A local-first, read-only dashboard for your Claude Code sessions: usage, 5-hour windows, weekly pace and session replay.
+See how you use Claude Code: your 5-hour window, your weekly pace, and a step-by-step replay of every session. It runs on your own computer and only reads Claude Code's logs.
 
-**Status: in development.** There is no release yet.
+[![CI](https://github.com/taha-aamir-sheikh/tracedeck/actions/workflows/ci.yml/badge.svg)](https://github.com/taha-aamir-sheikh/tracedeck/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/taha-aamir-sheikh/tracedeck/badge)](https://scorecard.dev/viewer/?uri=github.com/taha-aamir-sheikh/tracedeck)
 
-![The Overview page with made-up data](docs/screenshots/overview-1440.png)
+<!-- After the first release: [![npm](https://img.shields.io/npm/v/tracedeck.svg)](https://www.npmjs.com/package/tracedeck) -->
 
-## Privacy promise
+![The Overview page of the demo, with made-up data](docs/screenshots/demo-overview.png)
 
-TraceDeck runs 100% locally, only reads your Claude Code data, and sends nothing anywhere.
+Made for people on a Claude subscription (Pro, Max or Ultra) who want to know how close they are to a limit, and useful with an API key too. You can [try the demo](https://taha-aamir-sheikh.github.io/tracedeck/) first: it runs in your browser on made-up data.
 
-Its own settings and cache stay in `~/.tracedeck`. The cache holds totals, times, file paths and, for each secret found, a masked preview with a short fingerprint. It holds no prompt text, code or full secrets. A page can change only two files: `~/.tracedeck/config.json`, which holds your plan and alerts, and `~/.tracedeck/dismissed.json`, which holds a random salt and salted hashes of the secrets you dismissed, never the secrets or any part of them.
+## Quick start
 
-The live page is served on `127.0.0.1` only and needs a random token that changes on every start. Anything that looks like a password, key or token in your logs is replaced with `[hidden:<type>]` before it is shown. This catches common formats, not every possible secret. [The threat model](docs/THREAT_MODEL.md) describes the defenses and what remains.
-
-## Try it from source
-
-You need Node 20.19 or newer and pnpm.
+You need Node.js 20.19 or newer.
 
 ```sh
-pnpm install
-pnpm build
-node packages/cli/dist/main.js
+npx tracedeck
 ```
 
-This opens the dashboard in your browser: the current 5-hour window, the value of your usage, running sessions and a searchable list of all sessions. Press `?` on the page for its keyboard shortcuts, and Ctrl+C in the terminal to stop it. Use `--port <n>` to choose the port (default 4317) and `--no-open` to get a private link file instead of a browser window.
+Your browser opens the dashboard. The link it uses works once, so nobody else on your computer can open the page. Press `?` for keyboard shortcuts and Ctrl+C in the terminal to stop.
 
-Each link signs in one browser, once. For a second browser, start again with `--no-open`: the file then always holds a fresh link. If you moved Claude Code's folder with `CLAUDE_CONFIG_DIR`, TraceDeck reads that one.
+- `tracedeck open` gives a fresh link for another browser window while TraceDeck runs.
+- `--no-open` saves the link in a file only you can read, instead of opening a browser.
+- `--port <n>` picks the port (default 4317).
+- If you moved Claude Code's folder with `CLAUDE_CONFIG_DIR`, TraceDeck reads that one.
 
-Open a session to replay it step by step: prompts, edits as diffs, commands with their output, and errors with the step where the same command worked again. A link such as `/sessions/<id>#step-12` opens one step.
+## What you get
 
-![A replay with made-up data](docs/screenshots/replay-1440.png)
+**Overview.** How much of your usual 5-hour limit you have used, when the window resets, and whether you are on pace to hit it. Below that: sessions running right now, your week so far, and a few things worth a look, such as a context window that filled up or a command that failed again and again.
 
-"Hide names" replaces project names, your user name and the folders around your projects, so you can share a screenshot. Paths inside a project and other words stay visible, so check the picture first.
+**Sessions and replay.** Every session with its active time, prompts, errors and value. Open one to replay it step by step: prompts, edits as diffs, commands with their output, and errors with the step where the same command worked again. A link such as `/sessions/<id>#step-12` opens one step.
 
-### Plan and limits
+![A session replay in the demo](docs/screenshots/demo-replay.png)
 
-Choose your plan there to compare the value of your usage with its price. TraceDeck never reads Claude Code's credentials to guess it. TraceDeck learns your usual 5-hour and weekly limits from the times you reached them, and can warn you before the next one. Anthropic does not publish limits as numbers and they also count Claude on the web and other devices, so these are estimates. The exact usage is in Claude's Settings > Usage.
+**Plan and limits.** Tell TraceDeck your plan once. It learns your usual 5-hour and weekly limits from the times you reached them and can warn you before the next one. It never reads Claude Code's credentials to guess your plan.
 
-Ultra limits vary by account ([Claude Monitor](https://claude-monitor.com/claude-ultra-plan-usage-limits), [Let's Data Science](https://letsdatascience.com/news/anthropic-removes-five-hour-claude-limit-for-verified-ultra-56c3c5dc)).
+**Secret Shield.** Keys, tokens and passwords that ended up in your logs, shown masked, with advice on what to do and a link to the step where each one appeared. Values that look like test keys or examples from documentation are grouped apart, and you can dismiss the rest with a reason.
 
-![Plan and limits with made-up data](docs/screenshots/limits-1440.png)
+![Secret Shield in the demo](docs/screenshots/demo-shield.png)
 
-### Secret Shield
-
-It lists the keys, tokens and passwords found in your logs as masked previews, with a link to the replay step where each one appears. TraceDeck never edits or deletes logs, but you can copy a file's path and delete it yourself. Pictures and Claude Code's internal records are not searched.
-
-![Secret Shield with made-up data](docs/screenshots/secrets-1440.png)
-
-### Status line
-
-`tracedeck statusline` prints one line for Claude Code's status line:
+**Status line.** `tracedeck statusline` prints one line for Claude Code's status line:
 
 ```
 TraceDeck · window 57% · resets 5:30 pm · ctx 42% · active 45m · ≈$22.96 at API prices
 ```
 
-These are your 5-hour window, the context of this session, and what the session would cost on the API. Run `node packages/cli/dist/main.js statusline --setup` for the setting to add to Claude Code.
+Run `tracedeck statusline --setup` to see the setting to add to Claude Code.
 
-### Export
-
-The Sessions page saves the list you see, or your usage per day, as CSV or JSON. In the terminal:
+**Export and reports.** The Sessions page saves what you see, or your usage per day, as CSV or JSON, with an option to hide names. The same works in the terminal:
 
 ```sh
-node packages/cli/dist/main.js export --format csv --days 30 --hide-names --out sessions.csv
+tracedeck export --format csv --days 30 --hide-names --out sessions.csv
 ```
 
-Add `--daily` for usage per day. Without `--out`, it prints to the terminal. It never replaces a file that exists.
+`tracedeck summary`, `tracedeck sessions` and `tracedeck windows` print reports. Add `--days <n>`, `--project <name>` or `--json`.
 
-### Reports in the terminal
+**Hide names.** One button (or `h`) replaces session titles, project names, your user name and the folders around your projects, so you can share a screenshot. Check the picture before you share it: paths inside a project stay visible.
 
-| Command    | Shows                                              |
-| ---------- | -------------------------------------------------- |
-| `summary`  | Totals, weekly pace, limits reached, waste signals |
-| `sessions` | One line per session                               |
-| `windows`  | Usage in each 5-hour window                        |
+## Privacy and security
 
-Add `--days <n>`, `--project <name>` or `--json` to any of these commands. They use the plan you chose on the Plan and limits page.
+- **Nothing leaves your computer.** TraceDeck makes no network requests and sends no telemetry. The page is served on `127.0.0.1` only.
+- **Read-only.** It reads Claude Code's logs and never changes, moves or deletes anything in `~/.claude`.
+- **What it keeps.** Its own files are in `~/.tracedeck`, readable by you only. The cache holds totals, times, file paths and masked previews of secrets, never prompt text, code or whole secrets. Your plan and alerts are in `config.json`; dismissed secrets are in `dismissed.json` as salted hashes, never the secret or any part of it.
+- **Who can open the page.** Each start makes a random token. The sign-in link works once and expires after 2 minutes; without it the page shows nothing.
+- **Secrets on screen.** Anything that looks like a password, key or token is replaced with `[hidden:<type>]` before it is shown. This catches common formats, not every possible secret.
 
-Reports cover this computer's Claude Code usage only. Dollar values are what the same tokens would cost on the API, not what you pay for a subscription.
+[The threat model](docs/THREAT_MODEL.md) describes the defenses and what remains. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
-## Tests
+## How exact are the numbers
 
-`pnpm verify` runs every check. The browser tests need Chromium, which you install once:
+- **Tokens** are counted from Claude Code's logs, each reply once. A script that reads the raw logs without TraceDeck's code ([scripts/verify-totals.mjs](scripts/verify-totals.mjs)) checks that the totals match.
+- **Dollar values are estimates, not a bill.** They show what the same tokens would cost at Anthropic's public API prices, from a dated price table. On a subscription your price does not change. Replies from a model without a known price say "price unknown".
+- **Limits are learned, not official.** Anthropic does not publish limits as numbers, and they also count Claude on the web and your other devices. TraceDeck learns your usual limit from the times you reached it. Ultra limits vary by account ([Claude Monitor](https://claude-monitor.com/claude-ultra-plan-usage-limits), [Let's Data Science](https://letsdatascience.com/news/anthropic-removes-five-hour-claude-limit-for-verified-ultra-56c3c5dc)). Your exact usage is in Claude's Settings > Usage.
+- **Active time** leaves out breaks of more than 5 minutes and counts sub-agents that work at the same time once.
+
+## FAQ
+
+**Does it work without a subscription?** Yes. With an API key, the value becomes an estimated cost, and the 5-hour window does not apply.
+
+**Does it slow Claude Code down?** No. It only reads the log files. The status line command loads nothing but Node's own modules.
+
+**Can I use it on a server or share it on my network?** No. It listens on `127.0.0.1` only, by design.
+
+**Where do the numbers come from if I use Claude on several computers?** Only this computer's Claude Code logs. Usage elsewhere still counts toward your limits, which is one reason the limits are estimates.
+
+**How do I remove it?** Delete `~/.tracedeck`. TraceDeck changes nothing else.
+
+## Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build and test, and the [code of conduct](CODE_OF_CONDUCT.md).
 
 ```sh
+pnpm install
 pnpm --filter @tracedeck/web exec playwright install --only-shell chromium
+pnpm verify
 ```
-
-`pnpm screenshots` takes the pictures in `docs/screenshots` again, from made-up data.
 
 ## License
 

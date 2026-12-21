@@ -85,7 +85,13 @@ describe("shipped code", () => {
       filesWith(
         /\bfetch\(|\bEventSource\(|WebSocket|XMLHttpRequest|sendBeacon|RTCPeer/,
       ),
-    ).toEqual(["web/src/api.ts", "web/src/config.ts", "web/src/live.tsx"]);
+    ).toEqual([
+      "web/src/api.ts",
+      "web/src/config.ts",
+      // The static demo loads its own recorded files.
+      "web/src/demo.ts",
+      "web/src/live.tsx",
+    ]);
   });
 
   test("names no outside address", () => {
@@ -140,9 +146,17 @@ describe("dependencies", () => {
 
 describe("workflows", () => {
   const folder = ".github/workflows";
-  const workflows = readdirSync(join(ROOT, folder)).map((name) =>
-    read(`${folder}/${name}`),
-  );
+  const names = readdirSync(join(ROOT, folder));
+  const workflows = names.map((name) => read(`${folder}/${name}`));
+  /** The only rights a job may add, each where it needs it. */
+  const JOB_RIGHTS: Readonly<Record<string, readonly string[]>> = {
+    // npm trusted publishing proves the workflow with an OIDC token.
+    "release.yml": ["contents: read", "id-token: write"],
+    // Pushes the built demo to the gh-pages branch.
+    "pages.yml": ["contents: write"],
+    // Uploads results to code scanning and signs them for the public API.
+    "scorecard.yml": ["security-events: write", "id-token: write"],
+  };
 
   test("use only actions pinned to a commit", () => {
     const uses = workflows.flatMap((text) => [
@@ -153,11 +167,24 @@ describe("workflows", () => {
   });
 
   test("may only read, and never run text from a pull request", () => {
-    for (const text of workflows) {
+    names.forEach((name, index) => {
+      const text = workflows[index] ?? "";
       expect(text).toMatch(/^permissions:\n {2}contents: read$/m);
-      expect(text.match(/permissions:/g)).toHaveLength(1);
+      // Any more rights belong to one job, and only those listed above.
+      const jobRights = [
+        ...text.matchAll(/^ {4}permissions:\n((?: {6}\S.*\n)+)/gm),
+      ].flatMap(([, block]) =>
+        (block ?? "")
+          .trim()
+          .split(/\n\s*/)
+          .map((line) => line.split(" #")[0]),
+      );
+      expect(text.match(/permissions:/g)?.length, name).toBe(
+        jobRights.length > 0 ? 2 : 1,
+      );
+      expect(jobRights, name).toEqual(JOB_RIGHTS[name] ?? []);
       expect(text).not.toMatch(/pull_request_target|github\.event|secrets\./);
       expect(text).toContain("persist-credentials: false");
-    }
+    });
   });
 });

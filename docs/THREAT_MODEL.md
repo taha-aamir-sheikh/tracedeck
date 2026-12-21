@@ -49,9 +49,11 @@ A program that a developer runs on their own computer. It reads Claude Code's lo
 
 The same checks as every other request. Events hold redacted text only. A page that stops reading is disconnected before it can fill memory.
 
-### Writing the config (`PUT /api/config`)
+### Writes (`PUT /api/config`, `PUT /api/dismissals`)
 
-The only write that the server accepts. Besides the cookie it needs an `Origin` of this server and a CSRF token in a header, which no form can send. The body is at most 4 KB and must have exactly the known fields. The file is replaced in one step.
+The only two writes that the server accepts: the plan and alerts, and dismissed secrets. Besides the cookie they need an `Origin` of this server and a CSRF token in a header, which no form can send. A body is at most 4 KB and must have exactly the known fields. Files are replaced in one step. Neither touches Claude Code's logs.
+
+A dismissed secret is stored as a SHA-256 hash of the secret with a random salt that never leaves `~/.tracedeck/dismissed.json`, plus the reason and the date. The file holds no secret and no part of one, such as its first characters.
 
 ### Reading files
 
@@ -74,24 +76,26 @@ The only write that the server accepts. Besides the cookie it needs an `Origin` 
 
 ### Files in `~/.tracedeck`
 
-Only their owner can read them. On Windows the permissions of the user folder protect them. The cache has no prompt text, code or full secrets. It holds totals, file paths, the names of log files, and masked previews with short fingerprints of secrets. A damaged cache counts as empty.
+Only their owner can read them: mode 0600 (folders 0700) on macOS and Linux, and on Windows an access list that drops inherited rights and allows the owner only. Tests check this on all three systems. The cache has no prompt text, code or full secrets. It holds totals, file paths, the names of log files, and masked previews with short fingerprints of secrets. A damaged cache counts as empty.
+
+The sign-in link is saved in such a file too, never printed, logged or passed to the browser on its command line. The file is deleted as soon as the link is used, when TraceDeck stops, or after 2 minutes if nobody used it. `tracedeck open` asks the running server for a new one.
 
 ### Dependencies and releases
 
 - The command line program has no runtime dependencies from npm. React is built into the page.
 - Versions are pinned, and no dependency may run code while it is installed. New releases are used after 3 days at the earliest, so a hijacked one can be found first.
-- GitHub Actions are pinned to commits and have read-only permissions.
+- GitHub Actions are pinned to commits and read-only. Three jobs get one more right each, and a test allows exactly these: publishing to npm (an OIDC token), putting the demo on the `gh-pages` branch, and uploading Scorecard results.
 - A test fails if shipped code runs text as code, starts a program other than the browser, names an outside address, or uses the network in a new place.
-- Before the first release: reserve the package name and scope on npm, publish from GitHub with provenance, require two-factor sign-in, and list the published files.
+- npm gets one package, `tracedeck`, with a list of files and no install scripts. It is published only by the Release workflow through npm trusted publishing, with provenance and without a stored token ([RELEASING.md](RELEASING.md)). CI installs the packed file on all three systems, starts it, and scans it for secrets.
 
 ### Demo build
 
-There is none yet. When one is made, it must contain made-up data only and no server.
+`pnpm demo:build` makes a static site from made-up logs: the real server's answers are recorded while it builds, so the site has no server and nothing to send. It carries the same Content-Security-Policy as the app, and a browser test fails if it requests anything but its own files.
 
 ## What remains
 
 - **Redaction cannot know every secret.** It misses secrets without a recognizable form: plain words, numbers only, a phrase with spaces, text that is itself encoded (such as base64), or a value that starts with a bracket. Look at an export before you share it.
-- **The link is visible for a moment** to other users of the same computer while the browser starts. It works once, and Linux refuses other users, but on other systems a fast attacker could use it first. The user then sees a message that the link was used already. `--no-open` saves the link in a private file instead.
+- **A program of the same user could take the link first** from its private file. It works once, so the user then sees that it was used already and can run `tracedeck open` for a new one.
 - **Cookies go to every port of `127.0.0.1`.** A hostile program that listens there and that the user opens in the same browser receives the session cookie. Linux refuses it if it runs as another user.
 - **Programs that run as the same user** can read the logs and everything in `~/.tracedeck`.
 

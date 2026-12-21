@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { demoAnswer } from "./demo.js";
 import { useLive } from "./live.js";
 
 export interface Loadable<T> {
@@ -43,6 +44,11 @@ export async function getJson<T>(
   path: string,
   signal?: AbortSignal,
 ): Promise<T> {
+  if (import.meta.env.DEMO) {
+    const answer = await demoAnswer(path);
+    if (answer === undefined) throw new NotFound(path);
+    return answer as T;
+  }
   const response = await fetch(path, { signal: signal ?? null });
   if (response.status === 404) throw new NotFound(path);
   if (!response.ok) throw new Error(`${path} gave ${response.status}`);

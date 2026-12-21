@@ -2,7 +2,24 @@
   "name": "tracedeck",
   "version": "0.1.0",
   "private": true,
+  "description": "A local, read-only dashboard for your Claude Code sessions: usage, 5-hour windows, weekly pace and session replay.",
+  "keywords": [
+    "claude",
+    "claude-code",
+    "anthropic",
+    "dashboard",
+    "usage",
+    "cli",
+    "local-first"
+  ],
+  "homepage": "https://github.com/taha-aamir-sheikh/tracedeck#readme",
+  "bugs": "https://github.com/taha-aamir-sheikh/tracedeck/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taha-aamir-sheikh/tracedeck.git"
+  },
   "license": "MIT",
+  "author": "Taha Aamir Sheikh",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"
@@ -10,6 +27,9 @@
   "bin": {
     "tracedeck": "./dist/main.js"
   },
+  "files": [
+    "dist"
+  ],
   "dependencies": {
     "@tracedeck/core": "workspace:*",
     "@tracedeck/server": "workspace:*"

@@ -9,8 +9,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { demoRunning } from "./demo.js";
 
-export type LiveStatus = "connecting" | "live" | "reconnecting" | "stopped";
+export type LiveStatus =
+  "connecting" | "live" | "reconnecting" | "stopped" | "demo";
 
 export interface Live {
   readonly status: LiveStatus;
@@ -58,6 +60,13 @@ export function LiveProvider({ children }: { readonly children: ReactNode }) {
     const notify = (): void => {
       for (const listener of listeners.current) listener();
     };
+    if (import.meta.env.DEMO) {
+      setStatus("demo");
+      void demoRunning().then((list) => {
+        setRunning(list as RunningSession[]);
+      });
+      return;
+    }
     const events = new EventSource("/api/live");
     let wasLost = false;
     let giveUp: ReturnType<typeof setTimeout> | undefined;

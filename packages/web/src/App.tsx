@@ -163,6 +163,12 @@ function Shell({ filter, setFilter, projects }: ShellProps) {
         tabIndex={-1}
         className={status === "stopped" ? "stale" : undefined}
       >
+        {import.meta.env.DEMO && (
+          <p className="demo-banner">
+            <strong>Demo data.</strong> Made-up projects, sessions and secrets.
+            To see your own, run <code>npx tracedeck</code>.
+          </p>
+        )}
         <StoppedBanner />
         <AlertBanner alerts={alerts} />
         {isEmpty ? (

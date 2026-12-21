@@ -10,31 +10,30 @@ export interface Settings {
   readonly save: (config: Config) => void;
 }
 
-async function putConfig(
-  { plan, alerts }: Config,
+async function putJson(
+  path: string,
+  body: unknown,
   csrf: string,
 ): Promise<void> {
-  const response = await fetch("/api/config", {
+  // The demo has no server, so nothing is saved.
+  if (import.meta.env.DEMO) return;
+  const response = await fetch(path, {
     method: "PUT",
     headers: { "X-TraceDeck-CSRF": csrf },
-    body: JSON.stringify({ plan, alerts }),
+    body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`Saving gave ${response.status}`);
 }
 
+const putConfig = ({ plan, alerts }: Config, csrf: string): Promise<void> =>
+  putJson("/api/config", { plan, alerts }, csrf);
+
 /** Dismisses a secret, or brings it back with a null reason. Never touches the logs. */
-export async function putDismissal(
+export const putDismissal = (
   id: string,
   reason: DismissReason | null,
   csrf: string,
-): Promise<void> {
-  const response = await fetch("/api/dismissals", {
-    method: "PUT",
-    headers: { "X-TraceDeck-CSRF": csrf },
-    body: JSON.stringify({ id, reason }),
-  });
-  if (!response.ok) throw new Error(`Saving gave ${response.status}`);
-}
+): Promise<void> => putJson("/api/dismissals", { id, reason }, csrf);
 
 /** The settings in TraceDeck's own config file. The server tells every page about a change. */
 export function useSettings(): Settings {

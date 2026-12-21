@@ -18,6 +18,7 @@ const STATUS: Readonly<Record<LiveStatus, string>> = {
   live: "Live",
   reconnecting: "Reconnecting",
   stopped: "Stopped",
+  demo: "Demo data",
 };
 
 function LiveIndicator() {

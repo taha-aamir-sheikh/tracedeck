@@ -1,0 +1,22 @@
+name: Feature request
+description: An idea that would make TraceDeck more useful.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: The question you want answered or the task you want to get done, not the solution yet.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How TraceDeck could help. Keep in mind that it stays local, read-only and without network access.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
