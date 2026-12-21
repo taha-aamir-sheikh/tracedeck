@@ -235,10 +235,11 @@ describe("what a stranger learns", () => {
     const harness = await start();
     const { send, get, cookie, home } = harness;
     const own = `Host: 127.0.0.1:${harness.server.address.port}\r\nCookie: ${cookie}\r\n`;
+    // An unknown page gets the same fixed page as the start, which says so itself.
+    expect((await get("/nope")).body).toBe((await get("/")).body);
     const bodies = [
       ...(
         await Promise.all([
-          get("/nope"),
           get("/api/nope"),
           get("/api/sessions/nope"),
           get("/api/sessions/%00"),
