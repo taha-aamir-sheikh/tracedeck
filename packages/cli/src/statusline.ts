@@ -103,7 +103,8 @@ export function statusLine(
     window?.end && `resets ${clock(window.end)}`,
     context !== null && `ctx ${Math.round(context)}%`,
     activeOf(input, saved, now),
-    value !== null && `≈$${value.toFixed(2)}`,
+    // Not a bill: what the session's tokens would cost at API prices.
+    value !== null && `≈$${value.toFixed(2)} at API prices`,
   ]
     .filter(Boolean)
     .join(" · ");
