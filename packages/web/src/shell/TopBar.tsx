@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type { Filter, Range } from "../api.js";
 import { planName } from "../limits/LimitsPage.js";
 import { useLive, type LiveStatus } from "../live.js";
-import { useNames } from "../names.js";
+import { HIDE_NAMES_HELP, useNames } from "../names.js";
 import { Link, navigate } from "../router.js";
 
 const RANGES: readonly (readonly [Range, string])[] = [
@@ -144,6 +144,7 @@ export function TopBar(props: TopBarProps) {
         type="button"
         className="toggle"
         aria-pressed={names.hidden}
+        title={HIDE_NAMES_HELP}
         onClick={names.toggle}
       >
         Hide names

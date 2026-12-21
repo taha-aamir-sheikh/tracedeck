@@ -23,6 +23,9 @@ export const sessionTitle = (names: Names, session: Titled): string =>
     ? numbered(session.number)
     : session.title || untitled(session.startedAt);
 
+export const HIDE_NAMES_HELP =
+  "Hides project names, folders, your user name and session titles. Prompts and code inside a replay stay visible.";
+
 const STORAGE_KEY = "tracedeck:hide-names";
 const HIDDEN_SECRET = /\[hidden:([a-z-]+)\]/;
 
