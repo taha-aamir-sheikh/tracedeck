@@ -12,9 +12,17 @@ export type ExportRow = Readonly<Record<string, Cell>>;
 
 export interface NamedSession extends SessionData {
   readonly title: string | null;
+  /** Its place among all sessions, oldest first, which stands for its title in "Session 14". */
+  readonly number: number;
 }
 
-const AS_LOGGED: Mask = { project: (name) => name, text: (text) => text };
+/** What a session without a prompt to name it is called. */
+export const untitled = (startedAt: string): string =>
+  `Untitled session · ${new Date(startedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+
+export const numbered = (number: number): string => `Session ${number}`;
+
+const minutes = (ms: number): number => Math.floor(ms / 60_000);
 
 const dollars = (value: number): number => Math.round(value * 10_000) / 10_000;
 
@@ -28,28 +36,31 @@ const tokenCells = (tokens: Tokens): ExportRow => ({
 /** One row per session, with names masked if a mask is given. */
 export const sessionRows = (
   sessions: readonly NamedSession[],
-  mask: Mask = AS_LOGGED,
+  mask?: Mask,
 ): ExportRow[] =>
   sessions.map((session) => ({
     id: plainLine(session.id),
-    title: plainLine(mask.text(session.title ?? "", session.project)),
-    project: plainLine(mask.project(session.project)),
+    title: mask
+      ? numbered(session.number)
+      : plainLine(session.title ?? untitled(session.startedAt)),
+    project: plainLine(mask?.project(session.project) ?? session.project),
     started: session.startedAt,
     ended: session.endedAt,
-    active_minutes: Math.round(session.activeMs / 60_000),
+    active_in_period: minutes(session.activeMs),
+    active_total: minutes(session.totalActiveMs),
     models: plainLine(session.models.join(" ")),
     prompts: session.prompts.length,
     tool_calls: session.toolCalls,
     files_changed: session.filesTouched.length,
     errors: session.errors.length,
     ...tokenCells(session.tokens),
-    value_usd: dollars(session.valueUsd),
+    value_at_api_prices_usd: dollars(session.valueUsd),
   }));
 
 const usageCells = ({ calls, tokens, valueUsd }: Usage): ExportRow => ({
   replies: calls,
   ...tokenCells(tokens),
-  value_usd: dollars(valueUsd),
+  value_at_api_prices_usd: dollars(valueUsd),
 });
 
 export const dailyRows = (days: readonly DailyUse[]): ExportRow[] =>

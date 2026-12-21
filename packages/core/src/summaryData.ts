@@ -47,7 +47,7 @@ interface OpenWindow extends Omit<UsageWindow, "start" | "end"> {
 
 export interface SummaryData {
   readonly coverage: string;
-  readonly plan: string;
+  readonly plan: string | null;
   readonly now: string;
   readonly since: string;
   readonly totals: {
@@ -161,7 +161,7 @@ export function summaryData(query: ReportQuery): SummaryData {
       )
     : null;
   const usage = usageOf(calls);
-  const planPriceUsd = PRICING.plans[plan] ?? null;
+  const planPriceUsd = PRICING.plans[plan ?? ""] ?? null;
   const days = Math.max(1, (now - since) / DAY);
   return {
     coverage: COVERAGE,

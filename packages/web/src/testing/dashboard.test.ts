@@ -1,9 +1,8 @@
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { SecretReport } from "@tracedeck/server";
-import axe from "axe-core";
 import { describe, expect, test } from "vitest";
-import { setUpDashboard } from "./browser.js";
+import { axeIssues, setUpDashboard } from "./browser.js";
 import {
   DEMO_NAMES,
   DEMO_REPLAY_ID,
@@ -12,7 +11,8 @@ import {
   RUNNING_LOG,
 } from "./demo.js";
 
-const WIDTHS = [400, 720, 1440];
+/** 1536 is a 1920 screen at 125% Windows zoom. */
+const WIDTHS = [400, 720, 1280, 1440, 1536, 1920];
 const PAGES = [
   ["/", "Overview"],
   ["/sessions", "Sessions"],
@@ -22,7 +22,7 @@ const PAGES = [
 ] as const;
 const [, , , , REPLAY] = PAGES;
 /** `pnpm screenshots` saves them in the repo. Other runs only check that it works. */
-const SAVES_SCREENSHOTS = import.meta.env.MODE === "screenshots";
+const SAVES_SCREENSHOTS = process.env["npm_lifecycle_event"] === "screenshots";
 
 const dashboard = setUpDashboard();
 
@@ -32,7 +32,7 @@ describe("dashboard in a real browser", () => {
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/");
     for (const name of [
       "Current 5-hour window",
-      "API-equivalent value",
+      "Value at API prices",
       "Running now",
       "Worth a look",
       "This week",
@@ -42,7 +42,8 @@ describe("dashboard in a real browser", () => {
     const text = await page.locator("main").innerText();
     expect(text).toMatch(/limit/);
     expect(text).toMatch(/from \d+ hits/);
-    expect(text).toMatch(/your \$100 max plan/i);
+    expect(text).toMatch(/you pay \$100\/month on max/i);
+    expect(text).toMatch(/\d+% of your usual limit/);
     expect(text).toContain("Run the whole test suite again");
     expect(text).not.toContain(DEMO_SECRET);
   });
@@ -81,6 +82,16 @@ describe("dashboard in a real browser", () => {
     await keyboard.press("g");
     await keyboard.press("s");
     await page.getByRole("heading", { level: 1, name: "Sessions" }).waitFor();
+    await keyboard.press("g");
+    await keyboard.press("p");
+    await page
+      .getByRole("heading", { level: 1, name: "Plan and limits" })
+      .waitFor();
+    await keyboard.press("g");
+    await keyboard.press("x");
+    await page
+      .getByRole("heading", { level: 1, name: "Secret Shield" })
+      .waitFor();
 
     const hide = page.getByRole("button", { name: "Hide names" });
     await keyboard.press("h");
@@ -100,13 +111,23 @@ describe("dashboard in a real browser", () => {
     expect(await page.content()).toContain("storefront");
     await page.keyboard.press("h");
     for (const [path, heading] of PAGES) {
-      await open(path, heading);
+      await open(path, path === REPLAY[0] ? /^Session \d+$/ : heading);
       const html = (await page.content()).toLowerCase();
-      for (const name of DEMO_NAMES) expect(html, path).not.toContain(name);
+      const title = (await page.title()).toLowerCase();
+      for (const name of DEMO_NAMES) {
+        expect(html, path).not.toContain(name);
+        expect(title, path).not.toContain(name);
+      }
       expect(html, path).not.toContain("payments api");
+      // Session titles come from prompts, so they stand for real work. Replay steps still show prompts.
+      if (path !== REPLAY[0])
+        for (const title of ["make the image gallery", "explain how refunds"])
+          expect(html, path).not.toContain(title);
     }
     await open("/sessions", "Sessions");
-    expect(await page.locator("main").innerText()).toContain("Project A");
+    const list = await page.locator("main").innerText();
+    expect(list).toContain("Project A");
+    expect(list).toMatch(/Session \d+/);
   });
 
   test("a session row opens its page, and back returns to the list", async () => {
@@ -122,26 +143,19 @@ describe("dashboard in a real browser", () => {
     await page.getByRole("heading", { level: 1, name: "Sessions" }).waitFor();
   });
 
-  test("axe finds no serious or critical accessibility issues", async () => {
+  test("axe finds no accessibility issues, with names shown or hidden", async () => {
     const { page, open } = dashboard;
-    for (const [path, heading] of PAGES) {
-      for (const width of [1440, 400]) {
-        await page.setViewportSize({ width, height: 1000 });
-        await open(path, heading);
-        await page.evaluate(axe.source);
-        const found = await page.evaluate(async () => {
-          const { violations } = await (
-            globalThis as unknown as { axe: typeof axe }
-          ).axe.run();
-          return violations
-            .filter(
-              ({ impact }) => impact === "serious" || impact === "critical",
-            )
-            .map(({ id, nodes }) => `${id}: ${nodes[0]?.html ?? ""}`);
-        });
-        expect(found, `${path} at ${width}`).toEqual([]);
+    for (const hidden of [false, true]) {
+      if (hidden) await page.keyboard.press("h");
+      for (const [path, heading] of PAGES) {
+        for (const width of [1440, 400]) {
+          await page.setViewportSize({ width, height: 1000 });
+          await open(path, hidden && path === REPLAY[0] ? /^Session/ : heading);
+          expect(await axeIssues(page), `${path} at ${width}`).toEqual([]);
+        }
       }
     }
+    await page.keyboard.press("h");
   });
 
   test.each(WIDTHS)(

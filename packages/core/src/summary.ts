@@ -16,6 +16,7 @@ import {
 } from "./rows.js";
 import { redact } from "./redact.js";
 import { maskedSecrets, secretKey, type MaskedSecret } from "./secrets.js";
+import { isTestPath } from "./testValues.js";
 import { IDLE_MS, type Span } from "./spans.js";
 import { rowKey, type StepRef, type StepRow } from "./stepIndex.js";
 import type { Tokens } from "./tokens.js";
@@ -58,11 +59,14 @@ export interface HiddenSecret extends MaskedSecret {
   readonly at: number;
   /** The replay step that shows it, or null before the first step. */
   readonly step: StepRef | null;
+  /** Whether a tool read or wrote it in a test folder or test file. */
+  readonly inTestFile: boolean;
 }
 
 interface OpenTool {
   readonly name: string;
   readonly step: StepRef;
+  readonly inTestFile: boolean;
 }
 
 /** Everything kept from one log file. It is plain JSON and holds no prompt text or code. */
@@ -148,7 +152,14 @@ const safeName = (value: unknown): string | null => {
 interface PlacedPart {
   readonly part: RowPart;
   readonly step: StepRef | null;
+  readonly inTestFile: boolean;
 }
+
+const toolInTestFile = (tool: Json): boolean => {
+  const input = asRecord(tool["input"]);
+  const path = asString(input["file_path"]) ?? asString(input["path"]);
+  return path !== null && isTestPath(path);
+};
 
 function lastStep({ steps }: Draft): StepRef | null {
   const last = steps.at(-1);
@@ -159,12 +170,18 @@ function placeParts(draft: Draft, row: LogRow): PlacedPart[] {
   const key = rowKey(row.id);
   let steps = 0;
   const placed = partsOf(row).map((part): PlacedPart => {
-    if (part.kind === "result" && !beginsStep(part)) {
+    if (part.kind === "result") {
       const id = safeName(part.result["tool_use_id"]) ?? "";
-      return { part, step: draft.openTools.get(id)?.step ?? lastStep(draft) };
+      const tool = draft.openTools.get(id);
+      const inTestFile = tool?.inTestFile ?? false;
+      if (!beginsStep(part))
+        return { part, step: tool?.step ?? lastStep(draft), inTestFile };
+      steps += 1;
+      return { part, step: [key, steps - 1], inTestFile };
     }
     steps += 1;
-    return { part, step: [key, steps - 1] };
+    const inTestFile = part.kind === "tool" && toolInTestFile(part.tool);
+    return { part, step: [key, steps - 1], inTestFile };
   });
   if (steps > 0) draft.steps.push([row.at, key, steps]);
   return placed;
@@ -186,7 +203,11 @@ function addSecrets(
   before: StepRef | null,
 ): void {
   const found = new Map<string, HiddenSecret>();
-  const add = (secret: MaskedSecret, step: StepRef | null): void => {
+  const add = (
+    secret: MaskedSecret,
+    step: StepRef | null,
+    inTestFile: boolean,
+  ): void => {
     const key = secretKey(secret);
     const known = found.get(key);
     if (!known && found.size >= MAX_ROW_SECRETS) return;
@@ -196,15 +217,18 @@ function addSecrets(
       at: row.at,
       count: secret.count + (known?.count ?? 0),
       step: known ? known.step : step,
+      test: known && known.test !== secret.test ? null : secret.test,
+      inTestFile: inTestFile && (known?.inTestFile ?? true),
     });
   };
-  for (const { part, step } of parts)
-    for (const secret of maskedSecrets(partText(part))) add(secret, step);
+  for (const { part, step, inTestFile } of parts)
+    for (const secret of maskedSecrets(partText(part)))
+      add(secret, step, inTestFile);
   // Details mostly repeat what is shown, so what is known by now is not counted again.
   const isKnown = new Set(found.keys());
   for (const secret of maskedSecrets(sideText(row)))
     if (!isKnown.has(secretKey(secret)))
-      add(secret, parts[0] ? parts[0].step : before);
+      add(secret, parts[0] ? parts[0].step : before, false);
   // One at a time, because a call with too many arguments fails.
   for (const secret of found.values()) draft.secrets.push(secret);
 }
@@ -241,7 +265,11 @@ function addAssistantRow(
     const toolId = safeName(tool["id"]);
     const name = safeName(tool["name"]);
     if (!toolId || !name || !step) continue;
-    draft.openTools.set(toolId, { name, step });
+    draft.openTools.set(toolId, {
+      name,
+      step,
+      inTestFile: toolInTestFile(tool),
+    });
     const file = changedFile(tool);
     if (file) draft.filesTouched.add(redact(file).slice(0, MAX_NAME));
   }

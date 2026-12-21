@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { findSecrets } from "./redact.js";
+import { testReasonOf, type TestReason } from "./testValues.js";
 
 /** A secret in a text. The secret itself is never kept. */
 export interface MaskedSecret {
@@ -8,6 +9,8 @@ export interface MaskedSecret {
   readonly preview: string;
   /** Tells equal secrets apart from others. Empty for short ones. */
   readonly print: string;
+  /** Set if the value looks like one for tests or docs. */
+  readonly test: TestReason | null;
   readonly count: number;
 }
 
@@ -19,13 +22,18 @@ const SHORT = 16;
 const keyBody = (key: string): string =>
   key.replace(/-----[^-]*-----|\\[nr]|\s/g, "");
 
+const print = (value: string): string =>
+  createHash("sha256").update(value).digest("hex").slice(0, 12);
+
 function masked(type: string, secret: string): Omit<MaskedSecret, "count"> {
   const value = type === "private-key" ? keyBody(secret) : secret;
-  if (value.length < SHORT) return { type, preview: DOTS, print: "" };
+  const test = testReasonOf(value);
+  if (value.length < SHORT) return { type, preview: DOTS, print: "", test };
   return {
     type,
     preview: value.slice(0, 4) + DOTS + value.slice(-2),
-    print: createHash("sha256").update(value).digest("hex").slice(0, 12),
+    print: print(value),
+    test,
   };
 }
 
@@ -40,7 +48,13 @@ export function maskedSecrets(text: string): MaskedSecret[] {
   for (const { type, secret } of findSecrets(text)) {
     const item = masked(type, secret);
     const key = secretKey(item);
-    found.set(key, { ...item, count: (found.get(key)?.count ?? 0) + 1 });
+    const known = found.get(key);
+    found.set(key, {
+      ...item,
+      // Short secrets share a key, and one test value must not hide a real one.
+      test: known && known.test !== item.test ? null : item.test,
+      count: (known?.count ?? 0) + 1,
+    });
   }
   return [...found.values()];
 }

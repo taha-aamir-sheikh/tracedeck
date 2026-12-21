@@ -17,6 +17,7 @@ export {
   type SecretFinding,
   type SecretPlace,
 } from "./secretsData.js";
+export type { TestReason } from "./testValues.js";
 export { buildSessions, type Session } from "./sessions.js";
 export { sessionData, sessionsData, type SessionData } from "./sessionsData.js";
 export {

@@ -50,7 +50,8 @@ export const usd = (value: number): string =>
   value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 export function duration(ms: number): string {
-  const minutes = Math.round(ms / 60_000);
+  // Never more than the clock of a replay shows.
+  const minutes = Math.floor(ms / 60_000);
   return minutes < 60
     ? `${minutes}m`
     : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;

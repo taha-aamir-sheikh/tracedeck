@@ -24,6 +24,7 @@ const INPUT = {
 };
 const SAVED = {
   savedAt: NOW - 60_000,
+  activeMs: { abc123: 45 * 60_000 + 59_000, long: 100_000 * 60_000 },
   windowEnd: RESETS,
   windowShare: 0.318,
 };
@@ -34,24 +35,29 @@ const line = (input: unknown, saved: unknown = null): string =>
 describe("the line", () => {
   test("shows the window, its reset, the context and the value", () => {
     expect(line(INPUT, SAVED)).toBe(
-      "TraceDeck · window 57% · resets 5:30 pm · ctx 42% · ≈$22.96",
+      "TraceDeck · window 57% · resets 5:30 pm · ctx 42% · active 45m · ≈$22.96 at API prices",
     );
   });
 
   test("uses what TraceDeck saved when Claude Code gives no limits", () => {
     const input = { ...INPUT, rate_limits: undefined };
     expect(line(input, SAVED)).toBe(
-      "TraceDeck · window ≈32% · resets 5:30 pm · ctx 42% · ≈$22.96",
+      "TraceDeck · window ≈32% · resets 5:30 pm · ctx 42% · active 45m · ≈$22.96 at API prices",
     );
     const old = { ...SAVED, savedAt: NOW - 11 * 60_000 };
     const over = { ...SAVED, windowEnd: NOW - 1 };
-    for (const saved of [old, over, null])
-      expect(line(input, saved)).toBe("TraceDeck · ctx 42% · ≈$22.96");
+    for (const saved of [old, null])
+      expect(line(input, saved)).toBe(
+        "TraceDeck · ctx 42% · ≈$22.96 at API prices",
+      );
+    expect(line(input, over)).toBe(
+      "TraceDeck · ctx 42% · active 45m · ≈$22.96 at API prices",
+    );
   });
 
   test("leaves out what is not known yet", () => {
     expect(line({ ...INPUT, context_window: { used_percentage: null } })).toBe(
-      "TraceDeck · window 57% · resets 5:30 pm · ≈$22.96",
+      "TraceDeck · window 57% · resets 5:30 pm · ≈$22.96 at API prices",
     );
     const past = { five_hour: { used_percentage: 90, resets_at: 1 } };
     expect(line({ rate_limits: past })).toBe("TraceDeck");
@@ -75,7 +81,10 @@ test("the example output in docs is what the code prints", async () => {
   const path = "../../../docs/screenshots/statusline.txt";
   const examples = await readFile(join(import.meta.dirname, path), "utf8");
   const { rate_limits, ...rest } = INPUT;
-  for (const printed of [line({ rate_limits, ...rest }), line(rest, SAVED)])
+  for (const printed of [
+    line({ rate_limits, ...rest }, SAVED),
+    line(rest, SAVED),
+  ])
     expect(examples).toContain(`\n  ${printed}\n`);
   expect(examples).toContain(`\n  ${line(rest)}\n`);
 });

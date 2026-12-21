@@ -18,9 +18,11 @@ import {
   type ReportQuery,
   type SecretFinding,
   type SecretPlace,
+  type Session,
   type SessionData,
 } from "@tracedeck/core";
 import type { Config } from "./config.js";
+import type { Dismissal } from "./dismissals.js";
 import { readBytes } from "./logs.js";
 import type { PromptReader } from "./prompts.js";
 import { isRunning } from "./running.js";
@@ -41,18 +43,22 @@ export interface ApiSource {
 export interface SessionRow extends SessionData {
   /** The first sentence of the first prompt. */
   readonly title: string | null;
+  /** Its place among all sessions, oldest first. */
+  readonly number: number;
   readonly running: boolean;
 }
 
 export interface SessionList {
   readonly coverage: string;
-  readonly plan: string;
+  readonly plan: string | null;
   /** Newest first. */
   readonly sessions: readonly SessionRow[];
 }
 
 export interface SessionReplay extends SessionRow {
   readonly steps: readonly ReplayStep[];
+  /** When the session was active, to show a step's time without the breaks before it. */
+  readonly spans: Session["spans"];
   /** Larger than the number of `steps` if those are only the first ones. */
   readonly totalSteps: number;
 }
@@ -64,7 +70,10 @@ export interface ConfigReply extends Config {
   readonly csrf: string;
 }
 
-export interface SecretReport extends Omit<SecretFinding, "places"> {
+export interface SecretReport extends Omit<SecretFinding, "places" | "print"> {
+  /** A salted hash that names it for a dismissal, and tells nothing about the secret. */
+  readonly id: string;
+  readonly dismissed: Dismissal | null;
   readonly places: readonly (SecretPlace & { readonly path: string })[];
 }
 
@@ -78,26 +87,32 @@ interface Report {
 }
 
 export const CONFIG_PATH = "/api/config";
+export const DISMISS_PATH = "/api/dismissals";
 const MAX_DAYS = 3650;
 /** Enough to fill the first screen, and found within the first megabytes of a log. */
 const FIRST_STEPS = 200;
 const SESSION_PATH = /^\/api\/sessions\/([^/]+)$/;
 
+type RowSource = Pick<ApiSource, "prompts" | "now"> & {
+  readonly store: Pick<LogStore, "sessions">;
+};
+
 async function rowOf(
-  { prompts, now }: Pick<ApiSource, "prompts" | "now">,
+  { prompts, now, store }: RowSource,
   session: SessionData,
 ): Promise<SessionRow> {
   const title = await prompts.title(session.id);
   return {
     ...session,
     title,
+    number: store.sessions.findIndex(({ id }) => id === session.id) + 1,
     running: isRunning(Date.parse(session.endedAt), now),
   };
 }
 
 export async function listSessions(
   query: ReportQuery,
-  source: Pick<ApiSource, "prompts" | "now">,
+  source: RowSource,
   search = "",
 ): Promise<SessionList> {
   const data = sessionsData(query);
@@ -119,13 +134,18 @@ const listSecrets = (
   query: ReportQuery,
   { store }: ApiSource,
 ): SecretReport[] =>
-  secretsData(query).map((finding) => ({
-    ...finding,
-    places: finding.places.map((place) => ({
-      ...place,
-      path: join(store.projects, ...place.file.split("/")),
-    })),
-  }));
+  secretsData(query).map(({ print, ...finding }) => {
+    const id = store.dismissals.idOf(finding.type, print);
+    return {
+      ...finding,
+      id,
+      dismissed: store.dismissals.get(id),
+      places: finding.places.map((place) => ({
+        ...place,
+        path: join(store.projects, ...place.file.split("/")),
+      })),
+    };
+  });
 
 const REPORTS: ReadonlyMap<string, Report> = new Map<string, Report>([
   ["/api/summary", { defaultDays: 30, read: summaryData }],
@@ -168,6 +188,7 @@ async function readSession(
   );
   return {
     ...(await rowOf(source, sessionData(session))),
+    spans: session.spans,
     steps,
     totalSteps: last === Infinity ? steps.length : total,
   };

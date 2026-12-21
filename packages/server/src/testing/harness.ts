@@ -70,7 +70,7 @@ export async function startHarness(
         .on("error", reject)
         .end(body);
     });
-  const signIn = await send(server.signInUrl.slice(server.origin.length));
+  const signIn = await send(server.newSignInUrl().slice(server.origin.length));
   const cookie = signIn.headers["set-cookie"]?.[0]?.split(";")[0] ?? "";
   return {
     server,

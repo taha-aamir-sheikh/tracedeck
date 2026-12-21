@@ -3,9 +3,11 @@ import { Meter } from "../charts/Meter.js";
 import { Sparkline } from "../charts/Sparkline.js";
 import { clock, duration } from "../format.js";
 import { useLive } from "../live.js";
-import { LogText, PlaceName, useNames } from "../names.js";
+import { numbered } from "@tracedeck/core/export";
+import { LogText, PlaceName, useNames, type Names } from "../names.js";
 import { Link, sessionPath } from "../router.js";
 import {
+  CutCell,
   Empty,
   Loading,
   Section,
@@ -20,8 +22,14 @@ const Running = () => (
   </span>
 );
 
-const Task = ({ task, project }: RunningSession) =>
-  task === null ? "No prompt yet" : <LogText text={task} project={project} />;
+/** The latest prompt, or "Session 14" while names are hidden, as prompts tell what one works on. */
+const taskOf = (names: Names, { task, number }: RunningSession): string =>
+  names.hidden ? numbered(number) : (task ?? "No prompt yet");
+
+function Task(session: RunningSession) {
+  const names = useNames();
+  return <LogText text={taskOf(names, session)} project={session.project} />;
+}
 
 const Context = ({ contextFill }: RunningSession) =>
   contextFill === null ? "Unknown" : <Meter share={contextFill} warns />;
@@ -55,9 +63,9 @@ function Row({ session }: { readonly session: RunningSession }) {
       <td>
         <PlaceName name={names.project(project)} />
       </td>
-      <td className="text">
+      <CutCell full={names.text(taskOf(names, session), project)}>
         <Task {...session} />
-      </td>
+      </CutCell>
       <td>
         <Context {...session} />
       </td>
@@ -79,14 +87,13 @@ interface RunningPanelProps {
 function RunningSessions({ project }: RunningPanelProps) {
   const { running, status } = useLive();
   const isNarrow = useNarrow();
-  if (status === "stopped" || (running === null && status === "reconnecting"))
+  // The banner above the page says when TraceDeck stopped, so this stays quiet.
+  if (running === null && status === "stopped")
+    return <Empty>Not known while TraceDeck is stopped.</Empty>;
+  if (running === null && status === "reconnecting")
     return (
       <div className="failed" role="alert">
-        <p>
-          {status === "stopped"
-            ? "Live updates have stopped. Start TraceDeck again in your terminal."
-            : "The live connection was lost. Trying to connect again."}
-        </p>
+        <p>The live connection was lost. Trying to connect again.</p>
       </div>
     );
   if (running === null) return <Loading what="running sessions" rows={2} />;

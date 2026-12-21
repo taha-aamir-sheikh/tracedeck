@@ -4,6 +4,8 @@ const SHORTCUTS = [
   [["/"], "Search sessions"],
   [["g", "o"], "Go to Overview"],
   [["g", "s"], "Go to Sessions"],
+  [["g", "p"], "Go to Plan and limits"],
+  [["g", "x"], "Go to Secret Shield"],
   [["h"], "Hide or show names"],
   [["?"], "Show this list"],
   [["Esc"], "Close this list, the search or a replay"],
@@ -15,6 +17,8 @@ const REPLAY_SHORTCUTS = [
   [["Space"], "Play or pause"],
   [["e"], "Next error"],
   [["f"], "Choose which steps to show"],
+  [["← →"], "One step, on the timeline"],
+  [["Home End"], "First or last step, on the timeline"],
 ] as const;
 
 interface ShortcutListProps {

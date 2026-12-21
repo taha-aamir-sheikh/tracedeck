@@ -5,7 +5,7 @@ interface NavProps {
   readonly path: string;
   /** Only matters on small screens, where the navigation is a menu. */
   readonly open: boolean;
-  /** How many different secrets are in the logs. */
+  /** How many secrets need attention, so test values and dismissed ones do not count. */
   readonly secrets: number | null;
   readonly onFollow: () => void;
 }
@@ -27,14 +27,17 @@ export function Nav({ path, open, secrets, onFollow }: NavProps) {
               {to === "/shield" && secrets !== null && (
                 <span className="count">
                   {count(secrets)}
-                  <span className="sr-only"> found</span>
+                  <span className="sr-only"> need attention</span>
                 </span>
               )}
             </Link>
           </li>
         ))}
       </ul>
-      <p className="promise">100% local · read-only · secrets hidden</p>
+      <p className="promise">
+        <span>100% local ·</span> <span>read-only ·</span>{" "}
+        <span>secrets hidden</span>
+      </p>
     </nav>
   );
 }

@@ -1,5 +1,5 @@
 import { MAX_PATH, shorten } from "./excerpt.js";
-import { usageOf } from "./pricing.js";
+import { usageOf, type Usage } from "./pricing.js";
 import { COVERAGE, iso, type ReportQuery } from "./reportQuery.js";
 import type { Session } from "./sessions.js";
 import type { Tokens } from "./tokens.js";
@@ -12,7 +12,11 @@ export interface SessionData {
   readonly cwd: string | null;
   readonly startedAt: string;
   readonly endedAt: string;
+  /** Active time in the chosen period, like every other number here. */
   readonly activeMs: number;
+  readonly totalActiveMs: number;
+  /** Whether the session began before the chosen period. */
+  readonly partial: boolean;
   readonly models: readonly string[];
   readonly prompts: readonly { readonly at: string; readonly words: number }[];
   readonly toolCalls: number;
@@ -24,15 +28,22 @@ export interface SessionData {
   readonly tokens: Tokens;
   readonly peakContextTokens: number;
   readonly valueUsd: number;
+  /** Replies by a model with no known price, which count as $0. */
+  readonly unpricedCalls: number;
   readonly waste: readonly WasteSignal[];
 }
 
 export interface SessionsData {
   readonly coverage: string;
-  readonly plan: string;
+  readonly plan: string | null;
   /** Newest first. */
   readonly sessions: readonly SessionData[];
 }
+
+const priced = ({ valueUsd, unpricedCalls }: Usage) => ({
+  valueUsd,
+  unpricedCalls,
+});
 
 export const sessionData = (session: Session): SessionData => ({
   id: session.id,
@@ -42,6 +53,8 @@ export const sessionData = (session: Session): SessionData => ({
   startedAt: iso(session.startedAt),
   endedAt: iso(session.endedAt),
   activeMs: session.activeMs,
+  totalActiveMs: session.totalActiveMs,
+  partial: session.partial,
   models: session.models,
   prompts: session.prompts.map(({ at, words }) => ({ at: iso(at), words })),
   toolCalls: session.toolCalls,
@@ -51,7 +64,7 @@ export const sessionData = (session: Session): SessionData => ({
   errors: session.errors.map(({ at, tool }) => ({ at: iso(at), tool })),
   tokens: session.tokens,
   peakContextTokens: session.peakContextTokens,
-  valueUsd: usageOf(session.calls).valueUsd,
+  ...priced(usageOf(session.calls)),
   waste: wasteSignals(session),
 });
 

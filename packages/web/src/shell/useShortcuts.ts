@@ -39,6 +39,8 @@ export function useShortcuts(
       goPressedAt = -Infinity;
       if (afterGo && event.key === "o") navigate("/");
       else if (afterGo && event.key === "s") navigate("/sessions");
+      else if (afterGo && event.key === "p") navigate("/limits");
+      else if (afterGo && event.key === "x") navigate("/shield");
       else if (event.key === "g") goPressedAt = event.timeStamp;
       else if (event.key === "h") actions.current.toggle();
       else if (event.key === "?") actions.current.openHelp();

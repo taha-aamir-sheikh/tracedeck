@@ -4,6 +4,8 @@ import type { LogStore } from "./store.js";
 
 export interface RunningSession {
   readonly id: string;
+  /** Its place among all sessions, oldest first. */
+  readonly number: number;
   readonly project: string;
   /** The last prompt, shortened. */
   readonly task: string | null;
@@ -46,7 +48,7 @@ export async function readRunning(
   now: number,
 ): Promise<RunningSession[]> {
   const result: RunningSession[] = [];
-  for (const session of store.sessions) {
+  for (const [index, session] of store.sessions.entries()) {
     if (!isRunning(session.endedAt, now)) continue;
     // Subagents have a context of their own, so only the main log tells how full this one is.
     const call = store
@@ -59,6 +61,7 @@ export async function readRunning(
     const size = call ? modelInfo(call.model)?.contextWindow : undefined;
     result.push({
       id: session.id,
+      number: index + 1,
       project: session.project,
       task: await prompts.last(session.id),
       contextTokens: used,

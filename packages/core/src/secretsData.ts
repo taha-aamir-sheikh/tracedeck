@@ -1,5 +1,6 @@
 import { iso, type ReportQuery } from "./reportQuery.js";
 import { secretKey } from "./secrets.js";
+import type { TestReason } from "./testValues.js";
 import type { Session } from "./sessions.js";
 import type { HiddenSecret } from "./summary.js";
 import { stepNumbers } from "./stepIndex.js";
@@ -17,6 +18,10 @@ export interface SecretPlace {
 export interface SecretFinding {
   readonly type: string;
   readonly preview: string;
+  /** Tells equal secrets apart, so a dismissal can name one. Empty for short ones. */
+  readonly print: string;
+  /** Set only if every sighting looks like a value for tests or docs. */
+  readonly test: TestReason | null;
   readonly count: number;
   readonly sessions: number;
   readonly firstSeen: string;
@@ -81,6 +86,16 @@ function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): T[][] {
   return [...groups.values()];
 }
 
+/** When unsure, a secret needs attention: one real sighting is enough. */
+function testReason(sightings: readonly Sighting[]): TestReason | null {
+  const reasons = sightings.map(
+    ({ test, inTestFile }) => test ?? (inTestFile ? "test-path" : null),
+  );
+  return reasons.every((reason) => reason !== null)
+    ? (reasons[0] ?? null)
+    : null;
+}
+
 function findingOf(sightings: readonly Sighting[]): SecretFinding[] {
   const byTime = [...sightings].sort((a, b) => a.at - b.at);
   const first = byTime[0];
@@ -92,6 +107,8 @@ function findingOf(sightings: readonly Sighting[]): SecretFinding[] {
     {
       type: first.type,
       preview: first.preview,
+      print: first.print,
+      test: testReason(byTime),
       count: sum(unique),
       sessions: new Set(byTime.map(({ place }) => place.sessionId)).size,
       firstSeen: iso(first.at),

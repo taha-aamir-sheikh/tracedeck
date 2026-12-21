@@ -1,3 +1,4 @@
+import { numbered, untitled } from "@tracedeck/core/export";
 import { maskNames, type Mask, type Place } from "@tracedeck/core/mask";
 import { hasLookAlikes } from "@tracedeck/core/unicode";
 import type { ReactNode } from "react";
@@ -6,7 +7,21 @@ import { createContext, memo, useContext, useMemo, useState } from "react";
 export interface Names extends Mask {
   readonly hidden: boolean;
   readonly toggle: () => void;
+  /** The mask that hides names, also while they are shown, for exports. */
+  readonly hiding: Mask;
 }
+
+interface Titled {
+  readonly title: string | null;
+  readonly number: number;
+  readonly startedAt: string;
+}
+
+/** A session's title, "Session 14" while names are hidden, never empty. */
+export const sessionTitle = (names: Names, session: Titled): string =>
+  names.hidden
+    ? numbered(session.number)
+    : session.title || untitled(session.startedAt);
 
 const STORAGE_KEY = "tracedeck:hide-names";
 const HIDDEN_SECRET = /\[hidden:([a-z-]+)\]/;
@@ -20,6 +35,7 @@ export const NamesContext = createContext<Names>({
   ...SHOW_ALL,
   hidden: false,
   toggle: () => undefined,
+  hiding: maskNames([]),
 });
 
 export const useNames = (): Names => useContext(NamesContext);
@@ -34,16 +50,18 @@ export function NamesProvider({
   const [hidden, setHidden] = useState(
     () => localStorage.getItem(STORAGE_KEY) === "1",
   );
+  const hiding = useMemo(() => maskNames(places), [places]);
   const names = useMemo(
     () => ({
-      ...(hidden ? maskNames(places) : SHOW_ALL),
+      ...(hidden ? hiding : SHOW_ALL),
       hidden,
+      hiding,
       toggle: () => {
         localStorage.setItem(STORAGE_KEY, hidden ? "0" : "1");
         setHidden(!hidden);
       },
     }),
-    [hidden, places],
+    [hidden, hiding],
   );
   return <NamesContext value={names}>{children}</NamesContext>;
 }

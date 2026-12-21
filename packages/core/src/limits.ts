@@ -56,7 +56,7 @@ function median(sorted: readonly number[]): number | null {
 export function learnedLimit(
   events: readonly LimitEvent[],
   type: "five_hour" | "seven_day",
-  plan: string,
+  plan: string | null,
   now: number,
 ): LearnedLimit {
   // Ultra and API use normally have no 5-hour limit, so old hits may come from another plan.

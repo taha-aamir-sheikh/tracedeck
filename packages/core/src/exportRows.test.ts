@@ -18,6 +18,9 @@ const SESSION: NamedSession = {
   startedAt: "2026-01-05T09:00:00.000Z",
   endedAt: "2026-01-05T10:00:00.000Z",
   activeMs: 3_600_000,
+  totalActiveMs: 7_200_000,
+  partial: true,
+  number: 14,
   models: ["claude-opus-5-5"],
   prompts: [{ at: "2026-01-05T09:00:00.000Z", words: 4 }],
   toolCalls: 3,
@@ -26,6 +29,7 @@ const SESSION: NamedSession = {
   tokens: { ...NO_TOKENS, output: 1000 },
   peakContextTokens: 1000,
   valueUsd: 1.234567,
+  unpricedCalls: 0,
   waste: [],
 };
 
@@ -67,7 +71,8 @@ describe("rows", () => {
         project: "storefront",
         started: "2026-01-05T09:00:00.000Z",
         ended: "2026-01-05T10:00:00.000Z",
-        active_minutes: 60,
+        active_in_period: 60,
+        active_total: 120,
         models: "claude-opus-5-5",
         prompts: 1,
         tool_calls: 3,
@@ -77,7 +82,7 @@ describe("rows", () => {
         output_tokens: 1000,
         cache_write_tokens: 0,
         cache_read_tokens: 0,
-        value_usd: 1.2346,
+        value_at_api_prices_usd: 1.2346,
       },
     ]);
   });
@@ -87,8 +92,14 @@ describe("rows", () => {
       { project: "storefront", folder: "/home/robin/acme/storefront" },
     ]);
     const csv = toCsv(sessionRows([SESSION], mask));
-    expect(csv).toContain("Project A");
+    expect(csv).toContain("session-1,Session 14,Project A,");
     expect(csv).not.toMatch(/storefront|robin|acme/i);
+  });
+
+  test("a session without a title gets a name", () => {
+    const startedAt = new Date(2025, 11, 5, 12).toISOString();
+    const [row] = sessionRows([{ ...SESSION, title: null, startedAt }]);
+    expect(row?.["title"]).toBe("Untitled session · Dec 5");
   });
 
   test("a day has its usage", () => {
@@ -100,7 +111,7 @@ describe("rows", () => {
     };
     const day = { date: "2026-01-05", sessions: 1, prompts: 4, usage };
     expect(toCsv(dailyRows([day]))).toBe(
-      "date,sessions,prompts,replies,input_tokens,output_tokens,cache_write_tokens,cache_read_tokens,value_usd\r\n2026-01-05,1,4,2,0,0,0,0,3\r\n",
+      "date,sessions,prompts,replies,input_tokens,output_tokens,cache_write_tokens,cache_read_tokens,value_at_api_prices_usd\r\n2026-01-05,1,4,2,0,0,0,0,3\r\n",
     );
   });
 });

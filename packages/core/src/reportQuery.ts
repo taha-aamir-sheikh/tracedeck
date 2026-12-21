@@ -6,13 +6,14 @@ import { fiveHourWindows, type UsageWindow } from "./windows.js";
 export interface ReportFilter {
   readonly days: number | "today";
   readonly matchesProject: (project: string) => boolean;
-  readonly plan: string;
+  /** Null until the user has chosen one, because the logs do not tell. */
+  readonly plan: string | null;
   readonly now: number;
   readonly timeZone: string;
 }
 
 export interface ReportQuery {
-  readonly plan: string;
+  readonly plan: string | null;
   /** Every session, because windows and limits belong to the whole account. */
   readonly everything: readonly Session[];
   /** Sessions of the chosen project, over all time. */

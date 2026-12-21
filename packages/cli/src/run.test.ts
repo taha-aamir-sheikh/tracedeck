@@ -347,9 +347,10 @@ describe("config", () => {
 
   test("creates the default and reads every plan", async () => {
     await write(log, reply("a"));
-    expect((await sessions()).plan).toBe("pro");
+    expect((await sessions()).plan).toBeNull();
+    expect((await cli("summary")).out).toContain("plan: not chosen");
     expect(JSON.parse(await readFile(configPath(), "utf8"))).toEqual({
-      plan: "pro",
+      plan: null,
       alerts: {
         limitOn: true,
         limitPercent: 80,
@@ -370,7 +371,7 @@ describe("config", () => {
       await write(configPath(), content);
       const { code, err } = await cli("summary");
       expect(code).toBe(0);
-      expect(err).toContain('Using "pro"');
+      expect(err).toContain("Using none until you choose one.");
       expect(await readFile(configPath(), "utf8")).toBe(content);
     }
   });

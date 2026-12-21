@@ -12,7 +12,7 @@ import { windowsData, type WindowData } from "./windowsData.js";
 /** Limits belong to the whole account, so a chosen project changes nothing here. */
 export interface PlanLimits {
   readonly coverage: string;
-  readonly plan: string;
+  readonly plan: string | null;
   readonly now: string;
   readonly since: string;
   readonly fiveHour: LearnedLimit;

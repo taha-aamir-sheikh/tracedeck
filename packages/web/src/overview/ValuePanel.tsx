@@ -1,19 +1,14 @@
 import type { SummaryData } from "@tracedeck/core";
-import type { Loadable, Range } from "../api.js";
+import { RANGE_NAMES, type Loadable, type Range } from "../api.js";
 import { Sparkline } from "../charts/Sparkline.js";
-import { times, usd } from "../format.js";
-import { Empty, Loaded, Section } from "../ui.js";
-
-export const RANGE_NAMES: Readonly<Record<Range, string>> = {
-  today: "today",
-  "7": "last 7 days",
-  "30": "last 30 days",
-};
+import { API_PRICES, times, usd } from "../format.js";
+import { planName } from "../limits/LimitsPage.js";
+import { Empty, Help, Loaded, Section } from "../ui.js";
 
 /** The plan is paid per month, so shorter periods are compared with their share of it. */
 const PLAN_SHARES: Readonly<Record<Range, string>> = {
-  today: " for 1 day",
-  "7": " for 7 days",
+  today: " (vs 1 day of the plan)",
+  "7": " (vs 7 days of the plan)",
   "30": "",
 };
 
@@ -32,11 +27,13 @@ function Value({ summary, range }: ValueProps) {
       : "";
   return (
     <>
-      <p className="big-number">{usd(valueUsd)}</p>
+      <p className="big-number">
+        {usd(valueUsd)} <Help text={API_PRICES} />
+      </p>
       {planMultiple !== null && planPriceUsd !== null && (
         <p className="multiple">
-          ≈ {times(planMultiple)} your ${planPriceUsd}{" "}
-          <span className="plan">{plan}</span> plan{PLAN_SHARES[range]}
+          You pay ${planPriceUsd}/month on {planName(plan ?? "")} · ≈{" "}
+          {times(planMultiple)} value{PLAN_SHARES[range]}
         </p>
       )}
       <Sparkline
@@ -59,7 +56,9 @@ interface ValuePanelProps {
 
 export const ValuePanel = ({ state, range }: ValuePanelProps) => (
   <Section
-    title={state.data?.plan === "api" ? "API cost" : "API-equivalent value"}
+    title={
+      state.data?.plan === "api" ? "Estimated cost" : "Value at API prices"
+    }
     note={RANGE_NAMES[range]}
   >
     <Loaded state={state} what="the value" rows={4}>

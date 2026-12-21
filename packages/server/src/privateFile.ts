@@ -1,7 +1,12 @@
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { userInfo } from "node:os";
+import { dirname, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
 
 const MAX_WAIT_MS = 1000;
 
@@ -22,9 +27,27 @@ async function replace(from: string, to: string, waitMs = 10): Promise<void> {
 }
 
 /**
- * Replaces a file in one step, readable and writable by its owner only. Windows ignores
- * these modes, so there the file is protected by the user folder's permissions.
+ * Windows ignores file modes, and other programs may have widened the folders a file takes
+ * its permissions from. So the file drops those and gets one rule: its owner only.
  */
+const ownerOnlyOnWindows = (path: string): Promise<unknown> =>
+  process.platform === "win32"
+    ? run(
+        join(
+          process.env["SystemRoot"] ?? "C:\\Windows",
+          "System32",
+          "icacls.exe",
+        ),
+        [
+          path,
+          "/inheritance:r",
+          "/grant:r",
+          `${process.env["USERDOMAIN"] ?? "."}\\${userInfo().username}:F`,
+        ],
+      )
+    : Promise.resolve();
+
+/** Replaces a file in one step, readable and writable by its owner only. */
 export async function writePrivateFile(
   path: string,
   content: string,
@@ -33,6 +56,7 @@ export async function writePrivateFile(
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporary, content, { mode: 0o600, flag: "wx" });
+    await ownerOnlyOnWindows(temporary);
     await replace(temporary, path);
   } catch (error) {
     await rm(temporary, { force: true });

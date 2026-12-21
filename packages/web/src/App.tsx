@@ -12,10 +12,11 @@ import { Overview } from "./overview/Overview.js";
 import { Link, usePath } from "./router.js";
 import { ReplayPage } from "./replay/ReplayPage.js";
 import { SessionsPage } from "./sessions/SessionsPage.js";
-import { ShieldPage } from "./shield/ShieldPage.js";
+import { needAttention, ShieldPage } from "./shield/ShieldPage.js";
 import { Footer } from "./shell/Footer.js";
 import { Nav } from "./shell/Nav.js";
 import { ShortcutsDialog } from "./shell/ShortcutsDialog.js";
+import { StoppedBanner } from "./shell/StoppedBanner.js";
 import { TopBar } from "./shell/TopBar.js";
 import { useShortcuts } from "./shell/useShortcuts.js";
 import { Empty } from "./ui.js";
@@ -45,7 +46,10 @@ interface PageProps {
 
 function Page(props: PageProps) {
   const { path, filter, search, clearSearch, summary } = props;
-  if (path === "/") return <Overview filter={filter} summary={summary} />;
+  if (path === "/")
+    return (
+      <Overview filter={filter} summary={summary} settings={props.settings} />
+    );
   if (path === "/sessions")
     return (
       <SessionsPage filter={filter} search={search} clearSearch={clearSearch} />
@@ -59,14 +63,26 @@ function Page(props: PageProps) {
         settings={props.settings}
       />
     );
-  if (path === "/shield") return <ShieldPage secrets={props.secrets} />;
+  if (path === "/shield")
+    return (
+      <ShieldPage
+        secrets={props.secrets}
+        csrf={props.settings.config?.csrf ?? null}
+      />
+    );
   const id = /^\/sessions\/([^/]+)$/.exec(path)?.[1];
   return id === undefined ? (
     <Empty>
       There is no page here. <Link to="/">Go to the overview</Link>
     </Empty>
   ) : (
-    <ReplayPage key={id} id={decodeURIComponent(id)} />
+    <ReplayPage
+      key={id}
+      id={decodeURIComponent(id)}
+      period={
+        summary.data && { since: summary.data.since, range: filter.range }
+      }
+    />
   );
 }
 
@@ -90,7 +106,7 @@ function Shell({ filter, setFilter, projects }: ShellProps) {
     `/api/secrets${filter.project === null ? "" : `?${new URLSearchParams({ project: filter.project }).toString()}`}`,
   );
   const settings = useSettings();
-  const { running } = useLive();
+  const { running, status } = useLive();
   const alertSettings = settings.config?.alerts;
   const alerts = useMemo(
     () =>
@@ -136,12 +152,18 @@ function Shell({ filter, setFilter, projects }: ShellProps) {
       <Nav
         path={path}
         open={menuOpen}
-        secrets={secrets.data?.length ?? null}
+        secrets={secrets.data ? needAttention(secrets.data) : null}
         onFollow={() => {
           setMenuOpen(false);
         }}
       />
-      <main id="main" ref={main} tabIndex={-1}>
+      <main
+        id="main"
+        ref={main}
+        tabIndex={-1}
+        className={status === "stopped" ? "stale" : undefined}
+      >
+        <StoppedBanner />
         <AlertBanner alerts={alerts} />
         {isEmpty ? (
           <Empty>No Claude Code sessions found in ~/.claude yet</Empty>

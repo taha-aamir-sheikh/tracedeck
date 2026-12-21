@@ -14,6 +14,8 @@ import {
 } from "@tracedeck/core/fixtures";
 import { describe, expect, test } from "vitest";
 import type { SessionReplay } from "./api.js";
+import { LINK_MS } from "./server.js";
+import { SIGN_IN_PAGE_CSP } from "./signInPages.js";
 import { startHarness, type Harness } from "./testing/harness.js";
 
 const NOW = MONDAY + HOUR;
@@ -87,7 +89,7 @@ describe("who may connect", () => {
     expect((await send("/api/summary", own)).status).toBe(200);
   });
 
-  test("no token or cookie gets 401, and a valid token sets a cookie and redirects", async () => {
+  test("no token or cookie gets 401, and a valid token sets a cookie and opens the dashboard", async () => {
     const { send, server } = await start();
     const name = `tracedeck_${server.address.port}`;
     const bad = "0".repeat(64);
@@ -96,11 +98,11 @@ describe("who may connect", () => {
     for (const cookie of [`${name}=${bad}`, `${name}=`, "other=1"])
       expect((await send("/api/summary", { cookie })).status).toBe(401);
 
-    const signIn = server.signInUrl.slice(server.origin.length);
+    const signIn = server.newSignInUrl().slice(server.origin.length);
     expect(signIn).toMatch(/^\/\?t=[0-9a-f]{64}$/);
     const reply = await send(signIn);
-    expect(reply.status).toBe(303);
-    expect(reply.headers.location).toBe("/");
+    expect(reply.status).toBe(200);
+    expect(reply.body).toContain('http-equiv="refresh" content="0;url=/"');
     const [set = ""] = reply.headers["set-cookie"] ?? [];
     expect(set).toMatch(
       /^tracedeck_\d+=[0-9a-f]{64}; HttpOnly; SameSite=Strict; Path=\/$/,
@@ -111,17 +113,64 @@ describe("who may connect", () => {
 
   test("a sign-in link works once, and is not the session token", async () => {
     const { send, server, cookie } = await start();
-    const signIn = server.signInUrl.slice(server.origin.length);
+    const signIn = server.newSignInUrl().slice(server.origin.length);
     expect(cookie).not.toContain(signIn.slice("/?t=".length));
-    expect((await send(signIn)).status).toBe(303);
+    expect((await send(signIn)).status).toBe(200);
     expect((await send(signIn)).status).toBe(401);
     // Going back in a browser that is signed in must not fail, nor leave the link there.
     const again = await send(signIn, { cookie });
     expect([again.status, again.headers.location]).toEqual([303, "/"]);
     expect(again.headers["set-cookie"]).toBeUndefined();
-    const next = server.signInUrl.slice(server.origin.length);
+    const next = server.newSignInUrl().slice(server.origin.length);
     expect(next).not.toBe(signIn);
-    expect((await send(next)).status).toBe(303);
+    expect((await send(next)).status).toBe(200);
+  });
+
+  test("a link expires after 2 minutes, and a new one ends the one before", async () => {
+    let time = MONDAY;
+    const { send, server } = await startHarness("", () => time);
+    const path = (): string =>
+      server.newSignInUrl().slice(server.origin.length);
+    const old = path();
+    const used = path();
+    expect((await send(old)).status).toBe(401);
+    time += LINK_MS - 1;
+    expect((await send(used)).status).toBe(200);
+    const late = path();
+    time += LINK_MS;
+    expect((await send(late)).status).toBe(401);
+  });
+
+  test("only the page of a valid link may be opened from a file", async () => {
+    const { send, server, cookie } = await start();
+    const fromFile = {
+      "sec-fetch-site": "cross-site",
+      "sec-fetch-dest": "document",
+    };
+    const path = server.newSignInUrl().slice(server.origin.length);
+    const framed = { ...fromFile, "sec-fetch-dest": "iframe" };
+    expect((await send(path, framed)).status).toBe(403);
+    expect((await send("/", { ...fromFile, cookie })).status).toBe(403);
+    expect((await send(`/?t=${"0".repeat(64)}`, fromFile)).status).toBe(403);
+    const evil = { ...fromFile, host: "evil.com" };
+    expect((await send(path, evil)).status).toBe(403);
+    expect((await send(path, fromFile)).status).toBe(200);
+  });
+
+  test("the blocked page is styled and tells no data, name or version", async () => {
+    const { send, home } = await start();
+    const { body, headers, status } = await send("/sessions");
+    expect(status).toBe(401);
+    expect(headers["content-type"]).toBe("text/html; charset=utf-8");
+    expect(headers["content-security-policy"]).toMatch(
+      /style-src 'sha256-[\w+/=]+'; font-src 'self'/,
+    );
+    expect(body).toContain(
+      "This page needs the sign-in link from your terminal. Each link works once.",
+    );
+    expect(body).toMatch(/<code>tracedeck open --port \d+<\/code>/);
+    expect(body).not.toMatch(/shop|session-1|\d+\.\d+\.\d+|<script/);
+    expect(body).not.toContain(home);
   });
 
   test("POST, PUT, DELETE and other methods get 405", async () => {
@@ -202,7 +251,7 @@ describe("what it sends", () => {
 
   test("security headers are on every response", async () => {
     const { send, server, cookie } = await start();
-    const signIn = server.signInUrl.slice(server.origin.length);
+    const signIn = server.newSignInUrl().slice(server.origin.length);
     const replies = [
       ...(await Promise.all(
         [
@@ -218,11 +267,11 @@ describe("what it sends", () => {
       await send("/", { cookie, host: "evil.com" }),
       await send("/", { cookie }, "POST"),
       await send("/", { cookie, expect: "something" }),
-      await send("/"),
-      await send(signIn),
+      await send(`/?t=${"0".repeat(64)}`, { cookie }),
     ];
+    const signInPages = [await send("/"), await send(signIn)];
     expect(new Set(replies.map(({ status }) => status))).toEqual(
-      new Set([200, 303, 400, 401, 403, 404, 405]),
+      new Set([200, 303, 400, 403, 404, 405]),
     );
     for (const { headers } of replies) {
       expect(headers).toMatchObject({
@@ -234,6 +283,14 @@ describe("what it sends", () => {
         "cross-origin-opener-policy": "same-origin",
       });
       expect(Object.keys(headers).join()).not.toContain("access-control");
+    }
+    for (const { headers } of signInPages) {
+      expect(headers).toMatchObject({
+        "content-security-policy": SIGN_IN_PAGE_CSP,
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+      });
+      expect(SIGN_IN_PAGE_CSP).not.toContain("'unsafe-inline'");
     }
   });
 
@@ -430,6 +487,7 @@ describe("live updates", () => {
     expect(JSON.parse(data)).toEqual([
       {
         id: "session-1",
+        number: 1,
         project: "shop",
         task: "fix the cart",
         contextTokens: 4310,

@@ -11,6 +11,16 @@ export interface Loadable<T> {
 
 export type Range = "today" | "7" | "30";
 
+export const RANGE_NAMES: Readonly<Record<Range, string>> = {
+  today: "today",
+  "7": "last 7 days",
+  "30": "last 30 days",
+};
+
+/** "today" or "in the last 7 days", to follow a number. */
+export const inRange = (range: Range): string =>
+  range === "today" ? "today" : `in the ${RANGE_NAMES[range]}`;
+
 export interface Filter {
   readonly range: Range;
   readonly project: string | null;

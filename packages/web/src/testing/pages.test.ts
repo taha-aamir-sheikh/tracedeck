@@ -17,6 +17,18 @@ const follow = async (name: string, heading: string): Promise<void> => {
   await page.getByRole("heading", { level: 1, name: heading }).waitFor();
 };
 
+/** Change, a choice and Save, all by keyboard. */
+async function changePlan(name: string): Promise<void> {
+  const { page } = dashboard;
+  await page.getByRole("button", { name: "Change" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("radio", { name }).focus();
+  await page.keyboard.press("Space");
+  await page.getByRole("button", { name: "Save" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Change" }).waitFor();
+}
+
 const savedConfig = async (): Promise<unknown> =>
   JSON.parse(
     await readFile(join(dashboard.home, ".tracedeck", "config.json"), "utf8"),
@@ -35,18 +47,39 @@ async function downloadBy(button: string): Promise<[string, string]> {
   ];
 }
 
+/** The dollars and the hit count of a learned limit, as a page shows them. */
+const limitShown = async (label: string): Promise<[string, string]> => {
+  const text = await dashboard.page
+    .locator("dl > div", { hasText: label })
+    .first()
+    .innerText();
+  return [
+    /\$[\d.,]+/.exec(text)?.[0] ?? "",
+    /(\d+) hits?/.exec(text)?.[1] ?? "",
+  ];
+};
+
 describe("the new pages in a real browser", () => {
+  test("the overview and the plan page show the same learned limit", async () => {
+    const { open } = dashboard;
+    await open("/", "Overview");
+    const onOverview = await limitShown("Usual limit");
+    await open("/limits", "Plan and limits");
+    expect(onOverview[0]).not.toBe("");
+    expect(await limitShown("Usual 5-hour limit")).toEqual(onOverview);
+  });
+
   test("a plan change updates the value multiples on every page at once", async () => {
     const { page } = dashboard;
     const shown = page.locator("p.multiple");
     const onMax = multiple(await shown.innerText());
     await follow("Plan and limits", "Plan and limits");
     expect(multiple(await shown.innerText())).toBe(onMax);
-    expect(await page.getByRole("radio", { name: "Max" }).isChecked()).toBe(
-      true,
+    expect(await page.locator(".plan-line").textContent()).toMatch(
+      /^Plan: Max · \$100 a month · Change$/,
     );
 
-    await page.getByRole("radio", { name: "Pro" }).check();
+    await changePlan("Pro");
     await page.locator(".top-bar .chip", { hasText: "pro" }).waitFor();
     const onPro = multiple(await shown.innerText());
     expect(onPro / onMax).toBeCloseTo(5, 0);
@@ -54,10 +87,14 @@ describe("the new pages in a real browser", () => {
 
     await follow("Overview", "Overview");
     expect(multiple(await shown.innerText())).toBe(onPro);
-    expect(await shown.innerText()).toMatch(/your \$20 pro plan/i);
+    expect(await shown.innerText()).toMatch(/you pay \$20\/month on pro/i);
 
-    await follow("Plan and limits", "Plan and limits");
-    await page.getByRole("radio", { name: "Max" }).check();
+    // The badge in the top bar leads to the plan.
+    await page.locator(".top-bar .chip").click();
+    await page
+      .getByRole("heading", { level: 1, name: "Plan and limits" })
+      .waitFor();
+    await changePlan("Max");
     await page.locator(".top-bar .chip", { hasText: "max" }).waitFor();
     expect(multiple(await shown.innerText())).toBe(onMax);
   });
@@ -100,13 +137,22 @@ describe("the new pages in a real browser", () => {
       ["Password in a link", /^•{8}$/u, "[hidden: url-password]"],
     ] as const) {
       await open("/shield", "Secret Shield");
-      const group = page.getByRole("region", { name, exact: true });
-      expect(await group.locator("code").first().innerText()).toMatch(preview);
-      const link = group.getByRole("link").first();
-      const number = (await link.innerText()).replace("Open step ", "");
+      const row = page
+        .locator(".secret-row")
+        .filter({ has: page.getByText(name, { exact: true }) })
+        .filter({ has: page.getByText(preview) })
+        .first();
+      const link = row.getByRole("link", { name: "Open step" });
+      const number = /step-(\d+)$/.exec(
+        (await link.getAttribute("href")) ?? "",
+      )?.[1];
       await link.click();
       const step = page.getByRole("region", { name: "Selected step" });
-      await step.getByRole("heading", { name: `Step ${number} of` }).waitFor();
+      await step
+        .getByRole("heading", {
+          name: `Step ${Number(number).toLocaleString("en-US")} of`,
+        })
+        .waitFor();
       expect(await step.innerText(), name).toContain(chip);
       expect(page.url()).toMatch(new RegExp(`#step-${number}$`));
     }
@@ -118,7 +164,11 @@ describe("the new pages in a real browser", () => {
     await open("/shield", "Secret Shield");
     const html = (await page.content()).toLowerCase();
     for (const name of DEMO_NAMES) expect(html).not.toContain(name);
-    await page.getByRole("button", { name: "Copy path" }).first().click();
+    const row = page.locator(".secret-row").first();
+    await row.getByRole("button", { name: "Details" }).click();
+    const details = row.locator(".secret-details");
+    await details.getByText("copies the real path").first().waitFor();
+    await details.getByRole("button", { name: "Copy path" }).first().click();
     await page.getByRole("button", { name: "Copied" }).waitFor();
     const path = await page.evaluate(() => navigator.clipboard.readText());
     expect(path.startsWith(logs)).toBe(true);
@@ -153,8 +203,17 @@ describe("the new pages in a real browser", () => {
     await page.getByRole("button", { name: "Hide names" }).click();
     const [, hidden] = await downloadBy("Export CSV");
     expect(hidden).toContain("Project A");
+    expect(hidden).toMatch(/,Session \d+,/);
     for (const real of DEMO_NAMES)
       expect(hidden.toLowerCase()).not.toContain(real);
+    await page.getByRole("button", { name: "Hide names" }).click();
+    const box = page.getByRole("checkbox", { name: "Hide names in export" });
+    expect(await box.isChecked()).toBe(false);
+    await box.check();
+    const [, chosen] = await downloadBy("Export JSON");
+    for (const real of DEMO_NAMES)
+      expect(chosen.toLowerCase()).not.toContain(real);
+    expect(await page.locator("main").innerText()).toContain("storefront");
 
     const [dailyName, daily] = await downloadBy("Daily usage CSV");
     expect(dailyName).toBe("tracedeck-daily-usage.csv");

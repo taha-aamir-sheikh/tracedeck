@@ -2,11 +2,19 @@ import type { SummaryData } from "@tracedeck/core";
 import { useState } from "react";
 import type { Loadable } from "../api.js";
 import { Meter } from "../charts/Meter.js";
-import { compact, count, duration, percent, usd } from "../format.js";
+import {
+  API_PRICES,
+  compact,
+  count,
+  duration,
+  percent,
+  usd,
+} from "../format.js";
 import { PlaceName, useNames } from "../names.js";
 import {
   Empty,
   Loaded,
+  Help,
   Section,
   StackRow,
   TablePanel,
@@ -51,7 +59,9 @@ function Projects({ projects }: Pick<SummaryData, "projects">) {
               <th className="number">Active</th>
               <th className="number">Output tokens</th>
               <th>Share of value</th>
-              <th className="number">Value</th>
+              <th className="number">
+                Value <Help text={API_PRICES} />
+              </th>
             </tr>
           </thead>
           <tbody>

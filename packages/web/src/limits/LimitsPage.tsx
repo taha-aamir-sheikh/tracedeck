@@ -1,11 +1,11 @@
 import type { LearnedLimit, PlanLimits, SummaryData } from "@tracedeck/core";
 import type { ConfigReply } from "@tracedeck/server";
-import type { Loadable, Range } from "../api.js";
+import { useState } from "react";
+import { RANGE_NAMES, type Loadable, type Range } from "../api.js";
 import { WindowBars } from "../charts/WindowBars.js";
 import type { Settings } from "../config.js";
-import { count, times, usd } from "../format.js";
-import { RANGE_NAMES } from "../overview/ValuePanel.js";
-import { Empty, Loaded, Loading, Section } from "../ui.js";
+import { API_PRICES, count, times, usd } from "../format.js";
+import { Empty, Help, Loaded, Loading, Section } from "../ui.js";
 import { AlertSettings } from "./AlertSettings.js";
 
 const PLANS = [
@@ -15,35 +15,101 @@ const PLANS = [
   ["api", "API"],
 ] as const;
 
-interface PlanPickerProps {
+type Plan = (typeof PLANS)[number][0];
+
+export const planName = (plan: string): string =>
+  PLANS.find(([id]) => id === plan)?.[1] ?? plan;
+
+const priceOf = (config: ConfigReply, plan: Plan): string => {
+  const price = config.planPrices[plan];
+  return price === undefined ? "Pay per use" : `$${price} a month`;
+};
+
+interface PlanChoiceProps {
   readonly config: ConfigReply;
   readonly save: Settings["save"];
 }
 
-const PlanPicker = ({ config, save }: PlanPickerProps) => (
-  <fieldset className="plans">
-    <legend className="sr-only">Your plan</legend>
-    {PLANS.map(([plan, name]) => {
-      const price = config.planPrices[plan];
-      return (
-        <label key={plan}>
-          <input
-            type="radio"
-            name="plan"
-            checked={config.plan === plan}
-            onChange={() => {
-              save({ ...config, plan });
+/**
+ * The plan as one line with a Change button. Changing takes Change, a choice and Save, so
+ * one stray click cannot change it. Without a plan, the choice is open.
+ */
+export function PlanChoice({ config, save }: PlanChoiceProps) {
+  const [isChanging, setChanging] = useState(false);
+  const [picked, setPicked] = useState<Plan | null>(config.plan);
+  const current = PLANS.find(([plan]) => plan === config.plan);
+  if (current && !isChanging)
+    return (
+      <p className="plan-line">
+        Plan: <strong>{current[1]}</strong>
+        <span className="note"> · {priceOf(config, current[0])} · </span>
+        <button
+          type="button"
+          onClick={() => {
+            setPicked(current[0]);
+            setChanging(true);
+          }}
+        >
+          Change
+        </button>
+      </p>
+    );
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (picked === null) return;
+        save({ ...config, plan: picked });
+        setChanging(false);
+      }}
+    >
+      <fieldset className="plans">
+        <legend className={current ? "sr-only" : "plan-question"}>
+          Which plan are you on?
+        </legend>
+        {PLANS.map(([plan, name]) => (
+          <label key={plan}>
+            <input
+              type="radio"
+              name="plan"
+              checked={picked === plan}
+              onChange={() => {
+                setPicked(plan);
+              }}
+            />
+            <span>{name}</span>
+            <span className="note">{priceOf(config, plan)}</span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="plan-actions">
+        <button
+          type="submit"
+          className="primary"
+          disabled={picked === null || picked === config.plan}
+        >
+          Save
+        </button>
+        {current && (
+          <button
+            type="button"
+            onClick={() => {
+              setChanging(false);
             }}
-          />
-          <span>{name}</span>
-          <span className="note">
-            {price === undefined ? "Pay per use" : `$${price} a month`}
-          </span>
-        </label>
-      );
-    })}
-  </fieldset>
-);
+          >
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+/** API keys have no 5-hour limit, so hits in the logs suggest a subscription. Never changes it. */
+const isApiMismatch = (
+  plan: string | null,
+  limits: PlanLimits | null,
+): boolean => plan === "api" && (limits?.fiveHour.hits ?? 0) > 0;
 
 interface MultipleProps {
   readonly summary: SummaryData;
@@ -55,7 +121,8 @@ const Multiple = ({ summary, range }: MultipleProps) => (
   <p className="multiple">
     {summary.planMultiple === null
       ? `${usd(summary.totals.usage.valueUsd)} at API prices, ${RANGE_NAMES[range]}`
-      : `≈ ${times(summary.planMultiple)} the price of this plan, ${RANGE_NAMES[range]}`}
+      : `≈ ${times(summary.planMultiple)} value at API prices, ${RANGE_NAMES[range]}`}{" "}
+    <Help text={API_PRICES} />
   </p>
 );
 
@@ -68,7 +135,9 @@ function Limit({ name, limit }: LimitProps) {
   const { usualUsd, lowUsd, highUsd, hits } = limit;
   return (
     <div>
-      <dt>{name}</dt>
+      <dt>
+        {name} <Help text={API_PRICES} />
+      </dt>
       {usualUsd === null || lowUsd === null || highUsd === null ? (
         <dd>Not enough data yet</dd>
       ) : (
@@ -133,7 +202,14 @@ export function LimitsPage(props: LimitsPageProps) {
         title="Your plan"
         note="Claude Code does not log it, so choose it here"
       >
-        {config && <PlanPicker config={config} save={save} />}
+        {config && <PlanChoice config={config} save={save} />}
+        {isApiMismatch(config?.plan ?? null, limits.data) && (
+          <p className="note mismatch">
+            Your logs show 5-hour limits being reached, which API keys do not
+            have. If you use Claude Code with Pro, Max or Ultra, change the plan
+            here.
+          </p>
+        )}
         {!config && failedToLoad && (
           <Empty>Could not load your settings.</Empty>
         )}

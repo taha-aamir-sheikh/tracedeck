@@ -16,7 +16,7 @@ export interface WindowData extends Omit<UsageWindow, "start" | "end"> {
 
 export interface WindowsData {
   readonly coverage: string;
-  readonly plan: string;
+  readonly plan: string | null;
   /** Newest first. */
   readonly windows: readonly WindowData[];
 }

@@ -10,6 +10,18 @@ export function usd(value: number): string {
   return `≈ ${text}`;
 }
 
+/** A session's value, saying so when some of its replies use a model with no known price. */
+export function sessionValue({
+  valueUsd,
+  unpricedCalls,
+}: {
+  readonly valueUsd: number;
+  readonly unpricedCalls: number;
+}): string {
+  if (unpricedCalls === 0) return usd(valueUsd);
+  return valueUsd === 0 ? "price unknown" : `${usd(valueUsd)} + price unknown`;
+}
+
 export const count = (value: number): string => value.toLocaleString("en-US");
 
 export const compact = (value: number): string =>
@@ -26,8 +38,14 @@ export function percent(share: number): string {
   return `${Math.round(share * 100)}%`;
 }
 
+export const ACTIVE_TIME = "Active time. Breaks over 5 min are not counted.";
+
+export const API_PRICES =
+  "What these tokens would cost at Anthropic's public API prices. Not a charge. Your plan price doesn't change.";
+
 export function duration(ms: number): string {
-  const minutes = Math.round(ms / 60_000);
+  // Never more than the clock of a replay shows.
+  const minutes = Math.floor(ms / 60_000);
   if (minutes < 1) return "<1m";
   return minutes < 60
     ? `${minutes}m`

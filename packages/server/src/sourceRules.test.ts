@@ -60,13 +60,18 @@ describe("shipped code", () => {
     ]);
   });
 
-  test("starts no program but the browser, and never through a shell", () => {
+  test("starts no program but the browser and icacls, and never through a shell", () => {
     expect(filesLoading("child_process|cluster")).toEqual([
       "cli/src/openBrowser.ts",
+      "server/src/privateFile.ts",
     ]);
     const opener = SOURCES.get("cli/src/openBrowser.ts") ?? "";
     expect(opener).toContain("import { spawn } from");
-    expect(opener).not.toMatch(/shell:\s*true/);
+    const privateFile = SOURCES.get("server/src/privateFile.ts") ?? "";
+    expect(privateFile).toContain("import { execFile } from");
+    expect(privateFile).toContain('"icacls.exe"');
+    for (const source of [opener, privateFile])
+      expect(source).not.toMatch(/shell:\s*true|\bexec\(|execSync/);
   });
 
   test("uses the network only on this computer", () => {

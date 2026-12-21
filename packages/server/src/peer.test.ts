@@ -45,9 +45,10 @@ test.skipIf(!canBecomeNobody())(
   "another user of this computer gets no answer, even with the link",
   async () => {
     const { server } = await startHarness("");
+    const url = server.newSignInUrl();
     const ask = (program: string, ...args: string[]) =>
-      promisify(execFile)(program, [...args, "-s", "-i", server.signInUrl]);
+      promisify(execFile)(program, [...args, "-s", "-i", url]);
     await expect(ask("sudo", "-n", "-u", "nobody", "curl")).rejects.toThrow();
-    expect((await ask("curl")).stdout).toContain("303");
+    expect((await ask("curl")).stdout).toContain("200 OK");
   },
 );

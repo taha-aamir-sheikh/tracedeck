@@ -11,10 +11,18 @@ export interface ReportOptions {
   readonly json: boolean;
 }
 
-export interface ServeOptions {
-  readonly command: "serve";
+export interface LinkOptions {
   readonly port: number;
   readonly open: boolean;
+}
+
+export interface ServeOptions extends LinkOptions {
+  readonly command: "serve";
+}
+
+/** Asks a TraceDeck that already runs for a new sign-in link. */
+interface OpenOptions extends LinkOptions {
+  readonly command: "open";
 }
 
 export interface ExportOptions {
@@ -41,13 +49,14 @@ export const HELP = `Usage: tracedeck [command] [options]
 Without a command, TraceDeck opens a live page in your browser.
 
 Commands:
+  open       Sign in again: opens a TraceDeck that already runs
   summary    Totals, pace, limits reached and waste signals (last 30 days)
   sessions   One line per session (last 7 days)
   windows    Usage in each 5-hour window (last 7 days)
   export     Sessions, or usage per day, as CSV or JSON (last 30 days)
   statusline One line for Claude Code's status line
 
-Options for the live page:
+Options for the live page and open:
   --port <n>        Use this port (default ${DEFAULT_PORT})
   --no-open         Don't open the browser
 
@@ -67,7 +76,8 @@ Options for export:
 Options for statusline:
   --setup           Show how to add it to Claude Code
 
-  --help            Show this help`;
+  --help            Show this help
+  --version         Show the version`;
 
 function wholeNumber(
   name: string,
@@ -105,10 +115,16 @@ function exportOptions(values: {
   };
 }
 
-/** Returns null when help is wanted, and throws an Error with a readable message. */
+/** Returns "help" or "version" if one is wanted, and throws an Error with a readable message. */
 export function readOptions(
   args: readonly string[],
-): ReportOptions | ServeOptions | ExportOptions | null {
+):
+  | ReportOptions
+  | ServeOptions
+  | OpenOptions
+  | ExportOptions
+  | "help"
+  | "version" {
   const { values, positionals } = parseArgs({
     args: [...args],
     allowPositionals: true,
@@ -123,21 +139,24 @@ export function readOptions(
       "hide-names": { type: "boolean" },
       out: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
+      version: { type: "boolean", short: "v", default: false },
     },
   });
   const { days, project, json, port, "no-open": noOpen } = values;
-  if (values.help) return null;
+  if (values.help) return "help";
+  if (values.version) return "version";
   const [name, ...extra] = positionals;
   const { format, daily, "hide-names": hideNames, out } = values;
   if (name !== "export" && (format ?? daily ?? hideNames ?? out) !== undefined)
     throw new Error(
       "--format, --daily, --hide-names and --out work only with export.",
     );
-  if (name === undefined) {
+  if (name === undefined || name === "open") {
     if ((days ?? project ?? json) !== undefined)
-      throw new Error("--days, --project and --json need a command.");
+      throw new Error("--days, --project and --json need a report command.");
+    if (extra.length > 0) throw new Error(`Unexpected "${extra.join(" ")}".`);
     return {
-      command: "serve",
+      command: name ?? "serve",
       port: wholeNumber("--port", port, DEFAULT_PORT, 1024, 65_535),
       open: !noOpen,
     };
@@ -147,7 +166,9 @@ export function readOptions(
     throw new Error(`Unknown command "${name}".`);
   if (extra.length > 0) throw new Error(`Unexpected "${extra.join(" ")}".`);
   if ((port ?? noOpen) !== undefined)
-    throw new Error("--port and --no-open work only without a command.");
+    throw new Error(
+      "--port and --no-open work only without a command or with open.",
+    );
   if (!command) {
     if (json !== undefined) throw new Error("Use --format json with export.");
     return exportOptions(values);

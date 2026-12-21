@@ -7,6 +7,7 @@ import {
 } from "@tracedeck/core";
 import { readCache, writeCache, type CacheEntry } from "./cache.js";
 import { loadConfig, saveConfig, type Config, type Plan } from "./config.js";
+import { Dismissals } from "./dismissals.js";
 import { loadLogs, type LoadedLogs, type OnProgress } from "./logs.js";
 import { writePrivateFile } from "./privateFile.js";
 import { cachedRepoRoot } from "./repo.js";
@@ -29,6 +30,7 @@ export interface SessionLog {
 }
 
 const SAVE_EVERY_MS = 60_000;
+const DAY_MS = 86_400_000;
 
 export const projectsFolder = (home: string, claudeFolder?: string): string =>
   join(
@@ -40,6 +42,7 @@ const pathsIn = ({ home, claudeFolder }: StoreOptions) => ({
   projects: projectsFolder(home, claudeFolder),
   cache: join(home, ".tracedeck", "cache.json"),
   config: join(home, ".tracedeck", "config.json"),
+  dismissals: join(home, ".tracedeck", "dismissed.json"),
   status: statusPath(home),
 });
 
@@ -47,6 +50,7 @@ const pathsIn = ({ home, claudeFolder }: StoreOptions) => ({
 export class LogStore {
   readonly projects: string;
   readonly unreadable: number;
+  readonly dismissals: Dismissals;
   readonly #configPath: string;
   readonly #cachePath: string;
   readonly #statusPath: string;
@@ -60,10 +64,12 @@ export class LogStore {
   private constructor(
     paths: ReturnType<typeof pathsIn>,
     config: Config,
+    dismissals: Dismissals,
     logs: LoadedLogs,
   ) {
     this.projects = paths.projects;
     this.unreadable = logs.unreadable;
+    this.dismissals = dismissals;
     this.#configPath = paths.config;
     this.#cachePath = paths.cache;
     this.#statusPath = paths.status;
@@ -78,10 +84,11 @@ export class LogStore {
     const { onProgress, warn } = options;
     const paths = pathsIn(options);
     const config = await loadConfig(paths.config, warn);
+    const dismissals = await Dismissals.open(paths.dismissals, warn);
     try {
       const cache = await readCache(paths.cache);
       const logs = await loadLogs(paths.projects, cache, onProgress);
-      return new LogStore(paths, config, logs);
+      return new LogStore(paths, config, dismissals, logs);
     } catch {
       return null;
     }
@@ -91,7 +98,7 @@ export class LogStore {
     return this.#config;
   }
 
-  get plan(): Plan {
+  get plan(): Plan | null {
     return this.#config.plan;
   }
 
@@ -150,14 +157,22 @@ export class LogStore {
         timeZone: "UTC",
       }),
     );
-    const status: SavedStatus | null =
+    const window =
       openWindow && fiveHour.usualUsd !== null
         ? {
-            savedAt: now,
             windowEnd: Date.parse(openWindow.end),
             windowShare: openWindow.usedUsd / fiveHour.usualUsd,
           }
-        : null;
+        : {};
+    const status: SavedStatus = {
+      ...window,
+      savedAt: now,
+      activeMs: Object.fromEntries(
+        this.#sessions
+          .filter(({ endedAt }) => endedAt >= now - DAY_MS)
+          .map(({ id, activeMs }) => [id, activeMs]),
+      ),
+    };
     await writePrivateFile(this.#statusPath, JSON.stringify(status));
   }
 }

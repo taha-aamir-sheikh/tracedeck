@@ -57,8 +57,13 @@ describe("WindowPanel", () => {
     show(<WindowPanel state={loaded(summary())} />);
     expect(mainText()).toMatch(/On pace to hit your limit at \d+:48 [ap]m/);
     expect(mainText()).toContain("32 min before reset");
-    expect(mainText()).toContain("Usual limit≈ $40.00from 6 hits");
-    expect(mainText()).toContain("Burn rate≈ $12.00/h");
+    // The share of the limit comes first, dollars only on a quiet line.
+    expect(mainText()).toMatch(
+      /\d+% of your usual limit≈ \$[\d.]+ at API prices/,
+    );
+    expect(mainText()).toMatch(/Usual limit.*≈ \$40\.00from 6 hits/);
+    expect(mainText()).toMatch(/Burn rate.*≈ \$12\.00\/h/);
+    expect(screen.getAllByText("What is this?").length).toBe(3);
     const chart = screen.getByRole("img");
     expect(chart.querySelector(".used")?.getAttribute("width")).toMatch(
       /^56(\.0+\d*)?%$/,
@@ -94,15 +99,18 @@ describe("ValuePanel", () => {
   test("compares the estimated value with the plan's price", () => {
     show(<ValuePanel state={loaded(summary())} range="7" />);
     expect(mainText()).toContain("≈ $94.00");
-    expect(mainText()).toContain("≈ 4.7× your $20 pro plan for 7 days");
+    expect(mainText()).toContain(
+      "You pay $20/month on Pro · ≈ 4.7× value (vs 7 days of the plan)",
+    );
+    expect(mainText()).toContain("Value at API prices");
     expect(mainText()).toContain("Estimated from API list prices");
   });
 
   test("names no plan price when paying per use", () => {
     const api = { plan: "api", planPriceUsd: null, planMultiple: null };
     show(<ValuePanel state={loaded(summary(api))} range="30" />);
-    expect(mainText()).toContain("API cost");
-    expect(mainText()).not.toContain("your $");
+    expect(mainText()).toContain("Estimated cost");
+    expect(mainText()).not.toContain("You pay");
   });
 
   test("is empty without usage", () => {
@@ -156,8 +164,21 @@ describe("RunningPanel", () => {
     const empty = show(<RunningPanel project={null} />);
     expect(mainText()).toContain("No session was active in the last 2 minutes");
     empty.unmount();
-    show(<RunningPanel project={null} />, { status: "stopped" });
-    expect(screen.getByRole("alert").textContent).toContain("Start TraceDeck");
+    const lost = show(<RunningPanel project={null} />, {
+      status: "reconnecting",
+      running: null,
+    });
+    expect(screen.getByRole("alert").textContent).toContain("connect again");
+    lost.unmount();
+    // The banner over the page says it, so the panel keeps the last list or stays quiet.
+    const stopped = show(<RunningPanel project={null} />, {
+      status: "stopped",
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mainText()).toContain("No session was active");
+    stopped.unmount();
+    show(<RunningPanel project={null} />, { status: "stopped", running: null });
+    expect(mainText()).toContain("Not known while TraceDeck is stopped");
   });
 });
 
@@ -202,6 +223,15 @@ describe("WorthPanel", () => {
     const quoted = /“(.*)”/.exec(mainText())?.[1] ?? "";
     expect(quoted).toBe("Move the price formatter Move the price…");
     expect(quoted.length).toBeLessThanOrEqual(40);
+  });
+
+  test.each([null, ""])("never quotes an empty title (%j)", (title) => {
+    const waste = [
+      { kind: "repeated-failure", tool: "Bash", failures: 4 },
+    ] as const;
+    show(<WorthPanel state={list(session({ title, waste }))} />);
+    expect(mainText()).toContain("during “Untitled session · Jan 13” in");
+    expect(mainText()).not.toContain("“”");
   });
 
   test("is empty when nothing stands out", () => {

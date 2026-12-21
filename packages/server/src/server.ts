@@ -5,9 +5,16 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
-import { BadRequest, CONFIG_PATH, isFirstScreen, readApi } from "./api.js";
+import {
+  BadRequest,
+  CONFIG_PATH,
+  DISMISS_PATH,
+  isFirstScreen,
+  readApi,
+} from "./api.js";
 import { urgentFirst } from "./firstScreen.js";
 import { parseConfig, parseJson } from "./config.js";
+import { parseDismissRequest } from "./dismissals.js";
 import {
   cookieName,
   hasValidCookie,
@@ -22,6 +29,11 @@ import { isSameUser } from "./peer.js";
 import { promptReader } from "./prompts.js";
 import { readRunning } from "./running.js";
 import { safeJson } from "./safeJson.js";
+import {
+  blockedPage,
+  SIGN_IN_PAGE_CSP,
+  SIGNED_IN_PAGE,
+} from "./signInPages.js";
 import type { LogStore } from "./store.js";
 import { watchLogs } from "./watch.js";
 import { loadWebFiles } from "./webFiles.js";
@@ -30,22 +42,31 @@ export const DEFAULT_PORT = 4317;
 /** Pages that the dashboard shows itself, so they all load the same HTML. */
 const PAGE_PATH = /^\/(?:sessions(?:\/[\w-]+)?|limits|shield)$/;
 const LOCAL_ONLY = "127.0.0.1";
+/** Enough for a browser to start, but a forgotten link is soon worth nothing. */
+export const LINK_MS = 2 * 60_000;
+
+/** The command that gets a new sign-in link from the server on this port. */
+export const openCommand = (port: number): string =>
+  `tracedeck open${port === DEFAULT_PORT ? "" : ` --port ${port}`}`;
 
 export interface ServerOptions {
   readonly store: LogStore;
   readonly port: number;
   readonly now: () => number;
   readonly timeZone: string;
-  /** Called after a sign-in, because the old link no longer works then. */
-  readonly onNewLink?: (signInUrl: string) => void;
+  /** Called when the last sign-in link was used or has expired. */
+  readonly onLinkGone?: () => void;
 }
 
 export interface LocalServer {
   readonly address: AddressInfo;
   /** Address without the token, safe to show. */
   readonly origin: string;
-  /** Address that signs one browser in, once. It holds a token, so never print it. */
-  readonly signInUrl: string;
+  /**
+   * Gives an address that signs one browser in, once and within 2 minutes. The address
+   * before it stops working. It holds a token, so never print it.
+   */
+  newSignInUrl(): string;
   close(): Promise<void>;
 }
 
@@ -63,6 +84,8 @@ const isTaken = (error: unknown): boolean =>
   error instanceof Error &&
   "code" in error &&
   (error.code === "EADDRINUSE" || error.code === "EACCES");
+
+const HTML = "text/html; charset=utf-8";
 
 function send(
   response: ServerResponse,
@@ -107,26 +130,41 @@ export async function startServer(
 ): Promise<LocalServer> {
   const { store, now, timeZone } = options;
   const session = newToken();
-  // Other users can see the command that opens the browser, so this one works only once.
-  let signIn = newToken();
+  /** The link that works now, if any. */
+  let link: { readonly token: string; readonly expiresAt: number } | null =
+    null;
+  let linkTimer: NodeJS.Timeout | undefined;
+  const endLink = (): void => {
+    clearTimeout(linkTimer);
+    link = null;
+    options.onLinkGone?.();
+  };
   const csrf = newToken();
   const webFiles = loadWebFiles();
   const prompts = promptReader(store);
 
   const inOrder = urgentFirst();
 
-  /** The only thing this server ever writes for a page. */
-  const writeConfig = async (
+  /** The only things this server ever writes for a page, all in ~/.tracedeck. */
+  const write = async (
     request: IncomingMessage,
     response: ServerResponse,
+    path: string,
   ): Promise<void> => {
     if (!isOwnWrite(request, csrf)) {
       sendText(response, 403, "Forbidden");
       return;
     }
-    const config = parseConfig(parseJson(await readBody(request)));
-    if (!config) throw new BadRequest("This is not a valid config.");
-    await store.setConfig(config);
+    const body = parseJson(await readBody(request));
+    if (path === CONFIG_PATH) {
+      const config = parseConfig(body);
+      if (!config) throw new BadRequest("This is not a valid config.");
+      await store.setConfig(config);
+    } else {
+      const wanted = parseDismissRequest(body);
+      if (!wanted) throw new BadRequest("This is not a valid dismissal.");
+      await store.dismissals.set(wanted.id, wanted.reason, now());
+    }
     sendText(response, 204, "");
     live.changed();
   };
@@ -137,37 +175,38 @@ export async function startServer(
   ): Promise<void> => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS))
       response.setHeader(name, value);
-    if (!isFromThisServer(request, address.port)) {
+    const [path = "", query = ""] = (request.url ?? "").split("?", 2);
+    const params = new URLSearchParams(query);
+    const isSigningIn =
+      path === "/" &&
+      link !== null &&
+      now() < link.expiresAt &&
+      sameToken(params.get("t"), link.token);
+    if (!isFromThisServer(request, address.port, isSigningIn)) {
       sendText(response, 403, "Forbidden");
       return;
     }
-    const [path = "", query = ""] = (request.url ?? "").split("?", 2);
-    const isWrite = request.method === "PUT" && path === CONFIG_PATH;
+    const isWritable = path === CONFIG_PATH || path === DISMISS_PATH;
+    const isWrite = request.method === "PUT" && isWritable;
     if (!isWrite && request.method !== "GET" && request.method !== "HEAD") {
-      response.setHeader(
-        "Allow",
-        path === CONFIG_PATH ? "GET, HEAD, PUT" : "GET, HEAD",
-      );
+      response.setHeader("Allow", isWritable ? "GET, HEAD, PUT" : "GET, HEAD");
       sendText(response, 405, "Method not allowed");
       return;
     }
-    const params = new URLSearchParams(query);
     const isSignedIn = hasValidCookie(request, address.port, session);
-    const isSigningIn = path === "/" && sameToken(params.get("t"), signIn);
     if (isSigningIn) {
-      signIn = newToken();
+      endLink();
       response.setHeader(
         "Set-Cookie",
         `${cookieName(address.port)}=${session}; HttpOnly; SameSite=Strict; Path=/`,
       );
-      options.onNewLink?.(signInUrl());
     }
-    if (!isSignedIn && !isSigningIn) {
-      sendText(
-        response,
-        401,
-        "Open TraceDeck with the link it gave you. Each link works once.",
-      );
+    if (isSigningIn || !isSignedIn) {
+      response.setHeader("Content-Security-Policy", SIGN_IN_PAGE_CSP);
+      const page = isSigningIn
+        ? SIGNED_IN_PAGE
+        : blockedPage(openCommand(address.port));
+      send(response, isSigningIn ? 200 : 401, HTML, page);
       return;
     }
     // Also for an old link in a browser that is signed in, so no token stays in the address.
@@ -177,7 +216,7 @@ export async function startServer(
       return;
     }
     if (isWrite) {
-      await writeConfig(request, response);
+      await write(request, response, path);
       return;
     }
     if (path === "/api/live") {
@@ -249,14 +288,17 @@ export async function startServer(
   server.on("error", () => undefined);
 
   const origin = `http://${LOCAL_ONLY}:${address.port}`;
-  const signInUrl = (): string => `${origin}/?t=${signIn}`;
   return {
     address,
     origin,
-    get signInUrl() {
-      return signInUrl();
+    newSignInUrl() {
+      clearTimeout(linkTimer);
+      link = { token: newToken(), expiresAt: now() + LINK_MS };
+      linkTimer = setTimeout(endLink, LINK_MS).unref();
+      return `${origin}/?t=${link.token}`;
     },
     async close() {
+      clearTimeout(linkTimer);
       watcher.close();
       live.close();
       await new Promise<void>((resolve) => {

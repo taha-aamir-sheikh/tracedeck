@@ -3,56 +3,84 @@ interface SecretType {
   readonly advice: string;
 }
 
-const key = (name: string, provider: string): SecretType => ({
-  name,
-  advice: `Rotate this key in your ${provider} account; it may be in old logs and backups.`,
-});
+/** Formats that tell nothing sure about their maker get no guess. */
+const UNSURE =
+  "Check where this came from. If it is real, replace it where it is used.";
 
 const TYPES: Readonly<Record<string, SecretType>> = {
-  "aws-key": key("AWS key", "AWS"),
-  "google-key": key("Google key", "Google Cloud"),
-  "stripe-key": key("Stripe key", "Stripe"),
-  "anthropic-key": key("Anthropic key", "Anthropic"),
-  "openai-key": key("OpenAI key", "OpenAI"),
-  "github-token": key("GitHub token", "GitHub"),
-  "npm-token": key("npm token", "npm"),
-  "slack-token": key("Slack token", "Slack"),
-  "service-token": {
-    name: "Token of another service",
+  "aws-key": {
+    name: "AWS key",
     advice:
-      "Rotate this token in the service that made it; it may be in old logs and backups.",
+      "Long-term key (AKIA…): rotate it in AWS IAM → Users → Security credentials.",
   },
+  "google-key": {
+    name: "Google key",
+    advice:
+      "Restrict or delete it in Google Cloud → APIs & Services → Credentials.",
+  },
+  "stripe-key": {
+    name: "Stripe key",
+    advice: "Roll it in the Stripe Dashboard → Developers → API keys.",
+  },
+  "anthropic-key": {
+    name: "Anthropic key",
+    advice: "Rotate it at console.anthropic.com → API keys.",
+  },
+  "openai-key": {
+    name: "OpenAI key",
+    advice: "Revoke it at platform.openai.com → API keys.",
+  },
+  "github-token": {
+    name: "GitHub token",
+    advice:
+      "Revoke it in GitHub → Settings → Developer settings → Personal access tokens.",
+  },
+  "npm-token": {
+    name: "npm token",
+    advice: "Revoke it on npmjs.com → Access Tokens, or with npm token revoke.",
+  },
+  "slack-token": {
+    name: "Slack token",
+    advice: "Revoke it at api.slack.com/apps → your app → OAuth & Permissions.",
+  },
+  "service-token": { name: "Token of another service", advice: UNSURE },
   "private-key": {
     name: "Private key",
     advice:
-      "Make a new key pair and remove the old one wherever it is trusted; it may be in old logs and backups.",
+      "Make a new key pair and remove the old one wherever it is trusted.",
   },
   "connection-password": {
     name: "Password in a connection string",
-    advice:
-      "Change this password in the database or service it opens; it may be in old logs and backups.",
+    advice: "Change this password in the database or service it opens.",
   },
   "url-password": {
     name: "Password in a link",
-    advice:
-      "Change this password in the service the link opens; it may be in old logs and backups.",
+    advice: "Change this password in the service the link opens.",
   },
   "auth-header": {
     name: "Authorization header",
-    advice:
-      "Revoke this token in the service it was sent to; it may be in old logs and backups.",
+    advice: "Revoke this token in the service it was sent to.",
   },
   jwt: {
     name: "Sign-in token (JWT)",
-    advice:
-      "Sign out of the service that issued it, or revoke it there; it may be in old logs and backups.",
+    advice: "Sign out of the service that issued it, or revoke it there.",
   },
   secret: {
-    name: "Other passwords and tokens",
-    advice:
-      "Replace this value where it is used; it may be in old logs and backups. These are found by their name, such as DB_PASSWORD, so some may be harmless.",
+    name: "Password or token",
+    advice: `Found by its name, such as DB_PASSWORD, so it may be harmless. ${UNSURE}`,
   },
 };
 
-export const secretType = (type: string): SecretType =>
-  TYPES[type] ?? { name: type.replaceAll("-", " "), advice: "" };
+const TEMPORARY_AWS =
+  "Temporary key (ASIA…): it usually expires within hours, so an old one is very likely dead.";
+
+/** The preview's first 4 characters tell AWS's temporary keys from long-term ones. */
+export const secretType = (type: string, preview = ""): SecretType => {
+  const known = TYPES[type] ?? {
+    name: type.replaceAll("-", " "),
+    advice: UNSURE,
+  };
+  return type === "aws-key" && preview.startsWith("ASIA")
+    ? { ...known, advice: TEMPORARY_AWS }
+    : known;
+};

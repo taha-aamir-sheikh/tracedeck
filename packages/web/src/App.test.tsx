@@ -66,7 +66,12 @@ beforeEach(() => {
     "/api/config": config(),
     "/api/secrets": [
       secret(),
-      secret({ type: "github-token", preview: "ghp_••••••••tE", places: [] }),
+      secret({
+        id: "f".repeat(64),
+        type: "github-token",
+        preview: "ghp_••••••••tE",
+        places: [],
+      }),
     ],
     "/api/sessions": { coverage: "", plan: "pro", sessions: SESSIONS },
     "/api/sessions/session-2": replay({
@@ -115,6 +120,35 @@ describe("app", () => {
     answers["/api/projects"] = [];
     show(<App />);
     await screen.findByText("No Claude Code sessions found in ~/.claude yet");
+  });
+
+  test("reconnects for 10 s, then says TraceDeck stopped and keeps the last numbers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      show(<App />);
+      await screen.findByText(/On pace to hit your limit/);
+      emit("open", null);
+      emit("error", null);
+      expect(screen.getByText("Reconnecting")).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(9_000));
+      expect(screen.queryByText(/TraceDeck stopped/)).toBeNull();
+
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      const said = screen.getByText(/to start it again/);
+      const banner = within(said.closest<HTMLElement>("[role=alert]") ?? said);
+      expect(said.textContent).toBe(
+        "TraceDeck stopped. Run tracedeck in your terminal to start it again.",
+      );
+      banner.getByText(/^Showing data from \d+:\d\d [ap]m$/);
+      screen.getByText(/On pace to hit your limit/);
+      expect(screen.getByRole("main").className).toBe("stale");
+
+      emit("open", null);
+      expect(screen.queryByText(/TraceDeck stopped/)).toBeNull();
+      expect(screen.getByRole("main").className).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("shows errors in place when the API fails, and recovers", async () => {
@@ -210,7 +244,7 @@ describe("SessionsPage", () => {
     expect(titles()[0]).toContain("Publish");
     fireEvent.click(screen.getByRole("button", { name: "Value" }));
     expect(titles()[0]).toContain("Fix the cart");
-    const header = screen.getByRole("columnheader", { name: "Value" });
+    const header = screen.getByRole("columnheader", { name: /^Value/ });
     expect(header.getAttribute("aria-sort")).toBe("descending");
     fireEvent.click(screen.getByRole("button", { name: "Value" }));
     expect(titles()[0]).toContain("Publish");
@@ -266,7 +300,7 @@ describe("SessionsPage", () => {
         .getAllByRole("listitem")
         .map(({ textContent }) => textContent);
     expect(list()[1]).toMatch(
-      /^Fix the cart total in storefront≈ \$12\.50storefront · Jan 13, .* · 1h 0mIdle$/,
+      /^Fix the cart total in storefront≈ \$12\.50storefront · Jan 13, .* · 1h 0m activeIdle$/,
     );
     fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
       target: { value: "Value" },
@@ -300,26 +334,70 @@ describe("SessionsPage", () => {
 });
 
 describe("other pages", () => {
-  test("Secret Shield lists each secret with its places, advice and paths", async () => {
+  test("Secret Shield lists each secret in a compact row, with its places on demand", async () => {
     navigate("/shield");
     show(<App />);
-    const aws = within(await screen.findByRole("region", { name: "AWS key" }));
-    expect(aws.getByText("AKIA••••••••Q7")).toBeTruthy();
-    expect(aws.getByText(/Rotate this key in your AWS account/)).toBeTruthy();
-    expect(aws.getByText("seen 3 times in 2 sessions")).toBeTruthy();
-    const link = aws.getAllByRole("link")[0];
-    expect(link?.textContent).toBe("Open step 1,201");
-    expect(link?.getAttribute("href")).toBe("/sessions/session-1#step-1201");
-    expect(aws.getAllByRole("link")).toHaveLength(3);
-    fireEvent.click(aws.getByRole("button", { name: "Show all 4 files" }));
-    expect(aws.getAllByRole("link")).toHaveLength(4);
+    const group = within(
+      await screen.findByRole("region", { name: /Need attention/ }),
+    );
+    const row = within(group.getAllByRole("listitem")[0] ?? document.body);
+    expect(row.getByText("AKIA••••••••Q7")).toBeTruthy();
+    expect(row.getByText(/rotate it in AWS IAM/)).toBeTruthy();
+    expect(row.getByText("seen 3 times")).toBeTruthy();
+    expect(
+      row.getByRole("link", { name: "Open step" }).getAttribute("href"),
+    ).toBe("/sessions/session-1#step-1201");
+    expect(row.queryByText(/session-1\.jsonl/)).toBeNull();
+    fireEvent.click(row.getByRole("button", { name: "Details" }));
+    expect(row.getAllByRole("link", { name: /^Open step / })).toHaveLength(4);
     expect(
       screen.getByRole("link", { name: /Secret Shield/ }).textContent,
-    ).toContain("2 found");
+    ).toContain("2");
+    expect(screen.getByText(/· 2 need attention$/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Hide names" }));
-    expect(aws.getByText("…/session-1.jsonl")).toBeTruthy();
+    expect(row.getAllByText("…/session-1.jsonl")).toHaveLength(1);
+    expect(row.getAllByText("copies the real path").length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(/robin|storefront/);
+  });
+
+  test("Secret Shield groups test values and documentation keys apart, and counts neither", async () => {
+    answers["/api/secrets"] = [
+      secret(),
+      secret({ id: "b".repeat(64), preview: "ASIA••••••••X2" }),
+      secret({ id: "c".repeat(64), test: "test-path" }),
+      secret({
+        id: "d".repeat(64),
+        test: "documentation",
+        preview: "AKIA••••••••LE",
+      }),
+      secret({
+        id: "e".repeat(64),
+        dismissed: { reason: "rotated", at: "2026-01-12T09:00:00.000Z" },
+      }),
+    ];
+    navigate("/shield");
+    show(<App />);
+    await screen.findByText(
+      /2 need attention · 1 looks like a test value · 1 example key · 1 dismissed/,
+    );
+    expect(
+      screen.getByRole("link", { name: /Secret Shield/ }).textContent,
+    ).toMatch(/2\s*need attention$/);
+    expect(screen.getByText(/Temporary key \(ASIA…\)/)).toBeTruthy();
+    for (const name of [
+      /Look like test values/,
+      /Example keys from documentation, safe/,
+      /Dismissed/,
+    ]) {
+      const toggle = screen.getByRole("button", { name });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(toggle);
+    }
+    expect(screen.getByText(/Only seen in test folders/)).toBeTruthy();
+    expect(screen.getByText(/public documentation prints/)).toBeTruthy();
+    expect(screen.getByText(/Dismissed as already rotated on/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
   });
 
   test("Plan and limits shows what was learned and what is missing", async () => {
@@ -340,13 +418,19 @@ describe("other pages", () => {
     expect(screen.getByText(/does not publish them as numbers/)).toBeTruthy();
   });
 
-  test("choosing a plan saves the whole config with the CSRF token", async () => {
+  test("changing the plan takes Change, a choice and Save, and sends the CSRF token", async () => {
     navigate("/limits");
     show(<App />);
-    fireEvent.click(await screen.findByRole("radio", { name: /Max/ }));
-    expect(
-      screen.getByRole<HTMLInputElement>("radio", { name: /Max/ }).checked,
-    ).toBe(true);
+    await screen.findByText("Pro", { selector: ".plan-line strong" });
+    expect(screen.queryByRole("radio")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    const save = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Save",
+    });
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /Max/ }));
+    expect(sent).toEqual([]);
+    fireEvent.click(save);
     const { plan, alerts } = config({ plan: "max" });
     await waitFor(() => {
       expect(sent).toEqual([
@@ -363,11 +447,37 @@ describe("other pages", () => {
     putStatus = 500;
     navigate("/limits");
     show(<App />);
-    fireEvent.click(await screen.findByRole("radio", { name: /Ultra/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Ultra/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText(/Could not save/);
-    expect(
-      screen.getByRole<HTMLInputElement>("radio", { name: /Pro/ }).checked,
-    ).toBe(true);
+    screen.getByText("Pro", { selector: ".plan-line strong" });
+  });
+
+  test("a new config asks once for the plan, on the overview", async () => {
+    answers["/api/config"] = config({ plan: null });
+    answers["/api/summary"] = summary({ plan: null });
+    show(<App />);
+    const card = within(
+      await screen.findByRole("region", { name: "Your plan" }),
+    );
+    expect(card.getByText("Which plan are you on?")).toBeTruthy();
+    const badge = screen.getByRole("link", { name: "Choose plan" });
+    expect(badge.getAttribute("href")).toBe("/limits");
+    fireEvent.click(card.getByRole("radio", { name: /Pro/ }));
+    fireEvent.click(card.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+  });
+
+  test("a calm note, and no change, when the logs show limits but the plan is API", async () => {
+    answers["/api/config"] = config({ plan: "api" });
+    navigate("/limits");
+    show(<App />);
+    await screen.findByText(/which API keys do not have/);
+    expect(screen.getByText("API")).toBeTruthy();
+    expect(sent).toEqual([]);
   });
 
   test("an unknown address leads back to the overview", async () => {

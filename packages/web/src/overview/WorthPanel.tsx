@@ -1,7 +1,7 @@
 import type { SessionList, SessionRow } from "@tracedeck/server";
 import type { Loadable } from "../api.js";
 import { duration, percent } from "../format.js";
-import { useNames, type Names } from "../names.js";
+import { sessionTitle, useNames, type Names } from "../names.js";
 import { Link, sessionPath } from "../router.js";
 import { CopyButton, Empty, Loaded, Section } from "../ui.js";
 
@@ -43,12 +43,9 @@ function shortTitle(title: string): string {
 }
 
 function sentence({ session, signal }: Finding, names: Names): string {
-  const { project, title } = session;
+  const { project } = session;
   // Names are masked first, because a name that was cut could not be found.
-  const name =
-    title === null
-      ? "A session"
-      : `“${shortTitle(names.text(title, project))}”`;
+  const name = `“${shortTitle(names.text(sessionTitle(names, session), project))}”`;
   const where = `${name} in ${names.project(project)}`;
   if (signal.kind === "high-context")
     return `${where} filled ${percent(signal.peakShare)} of its context window.`;

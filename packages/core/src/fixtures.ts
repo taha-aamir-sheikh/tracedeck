@@ -286,3 +286,48 @@ export const SECRETS: readonly {
   ];
   return { name, type, secret, text: around?.(secret) ?? `use ${secret} now` };
 });
+
+/**
+ * A session with a night in the middle: 20 minutes in the evening, then 13 minutes after
+ * `morning`, in which two subagents work at the same time.
+ */
+export const OVERNIGHT = {
+  id: "00000000-0000-4000-8000-00000000a11e",
+  title: "Sort the invoices by date",
+  periodMs: 13 * MINUTE,
+  totalMs: 33 * MINUTE,
+  logs(morning: number, cwd: string): Readonly<Record<string, Uint8Array>> {
+    const evening = morning - 14 * HOUR;
+    const place = { cwd, sessionId: this.id };
+    const replies = (
+      key: string,
+      from: number,
+      minutes: readonly number[],
+      more: Row = {},
+    ): Row[] =>
+      minutes.map((minute) => ({
+        ...replyRow(
+          `${key}-${minute}`,
+          from + minute * MINUTE,
+          `${key}${minute}`,
+        ),
+        ...place,
+        ...more,
+      }));
+    const aside = { isSidechain: true };
+    return {
+      [`${this.id}.jsonl`]: toLog([
+        { ...promptRow("night-p1", evening, this.title), ...place },
+        ...replies("night", evening, [4, 8, 12, 16, 20]),
+        { ...promptRow("night-p2", morning, "Go on with the list"), ...place },
+        ...replies("day", morning, [13]),
+      ]),
+      [`${this.id}/subagents/agent-a.jsonl`]: toLog(
+        replies("a", morning, [1, 5, 9], aside),
+      ),
+      [`${this.id}/subagents/agent-b.jsonl`]: toLog(
+        replies("b", morning, [2, 6, 10, 12], aside),
+      ),
+    };
+  },
+};

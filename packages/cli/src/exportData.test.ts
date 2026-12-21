@@ -55,7 +55,9 @@ describe("tracedeck export", () => {
     const { code, out } = await tracedeck("export", "--format", "csv");
     expect(code).toBe(0);
     const [head, row] = out.split("\r\n");
-    expect(head).toMatch(/^id,title,project,started,ended,active_minutes,/);
+    expect(head).toMatch(
+      /^id,title,project,started,ended,active_in_period,active_total,/,
+    );
     expect(row).toContain(
       `s1,"'=HYPERLINK(""http://x""), then ""quote"" it",storefront,2026-01-05T00:00:00.000Z,`,
     );

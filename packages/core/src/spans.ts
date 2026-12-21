@@ -18,3 +18,11 @@ export function mergeSpans(spans: readonly Span[]): Span[] {
 
 export const spanTotal = (spans: readonly Span[]): number =>
   spans.reduce((total, [start, end]) => total + end - start, 0);
+
+/** Active time up to a moment, so a replay's clock leaves out the same breaks as its total. */
+export const activeUntil = (spans: readonly Span[], at: number): number =>
+  spanTotal(
+    spans.flatMap(([start, end]): Span[] =>
+      start < at ? [[start, Math.min(end, at)]] : [],
+    ),
+  );
