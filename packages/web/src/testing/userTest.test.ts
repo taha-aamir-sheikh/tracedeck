@@ -9,6 +9,7 @@ import {
   DEMO_REPLAY_ID,
   DEMO_TEMPORARY_KEY,
   DEMO_TEST_FILE_KEY,
+  DEMO_TEST_VALUE,
 } from "./demo.js";
 
 const dashboard = setUpDashboard();
@@ -169,7 +170,7 @@ describe("fixes from the user test, in a real browser", () => {
     await open("/shield", "Secret Shield");
     const status = page.locator(".title-row [role=status]");
     expect(await status.innerText()).toMatch(
-      /^All time · \d+ need attention · 1 found by name only · 1 example key$/,
+      /^All time · \d+ need attention · 1 found by name only · 1 looks like a test value · 1 example key$/,
     );
     const attention = Number(
       /(\d+) need attention/.exec(await status.innerText())?.[1],
@@ -177,7 +178,12 @@ describe("fixes from the user test, in a real browser", () => {
     const navCount = page.getByRole("link", { name: /Secret Shield/ });
     expect(await navCount.innerText()).toContain(String(attention));
     const html = await page.content();
-    for (const key of [DEMO_TEMPORARY_KEY, DEMO_DOCS_KEY, DEMO_TEST_FILE_KEY])
+    for (const key of [
+      DEMO_TEMPORARY_KEY,
+      DEMO_DOCS_KEY,
+      DEMO_TEST_FILE_KEY,
+      DEMO_TEST_VALUE,
+    ])
       expect(html).not.toContain(key);
 
     const row = page

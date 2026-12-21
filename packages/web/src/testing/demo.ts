@@ -223,6 +223,8 @@ const emptyLog = (): Uint8Array => {
 export const DEMO_TEMPORARY_KEY = `ASIA${randomText(16).toUpperCase()}`;
 export const DEMO_DOCS_KEY = "AKIAIOSFODNN7EXAMPLE";
 export const DEMO_TEST_FILE_KEY = `sk-ant-api03-${randomText(93)}`;
+/** Stripe's test mode, which shows every group of the Secret Shield in the demo. */
+export const DEMO_TEST_VALUE = `sk_test_${randomText(24)}`;
 const KEYS_ID = sessionId(5);
 
 /** A session with a temporary AWS key, a key from AWS's docs and a real-looking one in a test file. */
@@ -237,7 +239,7 @@ function keysLog(): Uint8Array {
     {
       type: "tool_result",
       tool_use_id: `${KEYS_ID}-t`,
-      content: `export const KEY = "${DEMO_TEST_FILE_KEY}";`,
+      content: `export const KEY = "${DEMO_TEST_FILE_KEY}";\nexport const STRIPE = "${DEMO_TEST_VALUE}";`,
     },
   ];
   return toLog(
