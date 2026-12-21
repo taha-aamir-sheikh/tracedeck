@@ -118,14 +118,15 @@ describe("dashboard in a real browser", () => {
         expect(title, path).not.toContain(name);
       }
       expect(html, path).not.toContain("payments api");
+      // Session titles come from prompts, so they stand for real work. Replay steps still show prompts.
+      if (path !== REPLAY[0])
+        for (const title of ["make the image gallery", "explain how refunds"])
+          expect(html, path).not.toContain(title);
     }
     await open("/sessions", "Sessions");
     const list = await page.locator("main").innerText();
     expect(list).toContain("Project A");
     expect(list).toMatch(/Session \d+/);
-    // Session titles come from prompts, so they stand for real work.
-    for (const title of ["Make the image gallery", "Explain how refunds"])
-      expect(list).not.toContain(title);
   });
 
   test("a session row opens its page, and back returns to the list", async () => {
