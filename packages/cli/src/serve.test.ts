@@ -104,6 +104,51 @@ describe("tracedeck without a command", () => {
     await expect(fetch(origin())).rejects.toThrow();
   });
 
+  test("tracedeck open gives a fresh link without a restart", async () => {
+    let first = "";
+    let again = "";
+    const code = await run(
+      [],
+      environment({
+        openBrowser: (file) => {
+          first = file;
+          return Promise.resolve(true);
+        },
+        stopped: async () => {
+          expect(await statusOf(await urlIn(first))).toBe(200);
+          await isGone(first);
+          const port = new URL(origin()).port;
+          const opened = await run(
+            ["open", "--port", port],
+            environment({
+              openBrowser: async (file) => {
+                again = await urlIn(file);
+                return true;
+              },
+            }),
+          );
+          expect(opened).toBe(0);
+          expect(again.startsWith(`${origin()}/?t=`)).toBe(true);
+          expect(await statusOf(again)).toBe(200);
+          expect(out).not.toContain(again.split("=")[1]);
+        },
+      }),
+    );
+    expect(code).toBe(0);
+  });
+
+  test("tracedeck open says so when nothing runs", async () => {
+    const free = createServer().listen(0, "127.0.0.1");
+    await once(free, "listening");
+    const { port } = free.address() as AddressInfo;
+    free.close();
+    await once(free, "close");
+    expect(await run(["open", "--port", String(port)], environment({}))).toBe(
+      1,
+    );
+    expect(out).toContain("is not running");
+  });
+
   test("--no-open only saves the link, and stopping deletes it", async () => {
     let path = "";
     const code = await run(
