@@ -100,7 +100,7 @@ describe("ValuePanel", () => {
     show(<ValuePanel state={loaded(summary())} range="7" />);
     expect(mainText()).toContain("≈ $94.00");
     expect(mainText()).toContain(
-      "You pay $20/month on pro · ≈ 4.7× value (vs 7 days of the plan)",
+      "You pay $20/month on Pro · ≈ 4.7× value (vs 7 days of the plan)",
     );
     expect(mainText()).toContain("Value at API prices");
     expect(mainText()).toContain("Estimated from API list prices");

@@ -379,7 +379,7 @@ describe("other pages", () => {
     navigate("/shield");
     show(<App />);
     await screen.findByText(
-      /2 need attention · 1 look like test values · 1 example keys · 1 dismissed/,
+      /2 need attention · 1 looks like a test value · 1 example key · 1 dismissed/,
     );
     expect(
       screen.getByRole("link", { name: /Secret Shield/ }).textContent,
@@ -421,7 +421,7 @@ describe("other pages", () => {
   test("changing the plan takes Change, a choice and Save, and sends the CSRF token", async () => {
     navigate("/limits");
     show(<App />);
-    await screen.findByText("Pro");
+    await screen.findByText("Pro", { selector: ".plan-line strong" });
     expect(screen.queryByRole("radio")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     const save = screen.getByRole<HTMLButtonElement>("button", {
@@ -451,7 +451,7 @@ describe("other pages", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Ultra/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText(/Could not save/);
-    expect(screen.getByText("Pro")).toBeTruthy();
+    screen.getByText("Pro", { selector: ".plan-line strong" });
   });
 
   test("a new config asks once for the plan, on the overview", async () => {

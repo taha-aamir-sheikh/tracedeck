@@ -2,6 +2,7 @@ import type { SummaryData } from "@tracedeck/core";
 import { RANGE_NAMES, type Loadable, type Range } from "../api.js";
 import { Sparkline } from "../charts/Sparkline.js";
 import { API_PRICES, times, usd } from "../format.js";
+import { planName } from "../limits/LimitsPage.js";
 import { Empty, Help, Loaded, Section } from "../ui.js";
 
 /** The plan is paid per month, so shorter periods are compared with their share of it. */
@@ -31,8 +32,8 @@ function Value({ summary, range }: ValueProps) {
       </p>
       {planMultiple !== null && planPriceUsd !== null && (
         <p className="multiple">
-          You pay ${planPriceUsd}/month on <span className="plan">{plan}</span>{" "}
-          · ≈ {times(planMultiple)} value{PLAN_SHARES[range]}
+          You pay ${planPriceUsd}/month on {planName(plan ?? "")} · ≈{" "}
+          {times(planMultiple)} value{PLAN_SHARES[range]}
         </p>
       )}
       <Sparkline

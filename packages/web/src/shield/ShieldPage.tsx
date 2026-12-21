@@ -21,11 +21,22 @@ export const groupOf = ({ dismissed, test }: SecretReport): Group => {
 export const needAttention = (secrets: readonly SecretReport[]): number =>
   secrets.filter((secret) => groupOf(secret) === "attention").length;
 
-const GROUPS: readonly (readonly [Group, string, string])[] = [
-  ["attention", "Need attention", "need attention"],
-  ["test", "Look like test values", "look like test values"],
-  ["examples", "Example keys from documentation, safe", "example keys"],
-  ["dismissed", "Dismissed", "dismissed"],
+/** Each group's title, and its words in the summary for one finding and for more. */
+const GROUPS: readonly (readonly [Group, string, string, string])[] = [
+  ["attention", "Need attention", "needs attention", "need attention"],
+  [
+    "test",
+    "Look like test values",
+    "looks like a test value",
+    "look like test values",
+  ],
+  [
+    "examples",
+    "Example keys from documentation, safe",
+    "example key",
+    "example keys",
+  ],
+  ["dismissed", "Dismissed", "dismissed", "dismissed"],
 ];
 
 const TEST_REASONS: Readonly<Record<string, string>> = {
@@ -262,10 +273,10 @@ function Groups({
 
 /** "3 need attention · 9 look like test values · 4 dismissed" */
 export function summaryLine(findings: readonly SecretReport[]): string {
-  const parts = GROUPS.flatMap(([group, , words]) => {
+  const parts = GROUPS.flatMap(([group, , one, many]) => {
     const found = findings.filter((finding) => groupOf(finding) === group);
     return group === "attention" || found.length > 0
-      ? [`${count(found.length)} ${words}`]
+      ? [counted(found.length, one, many)]
       : [];
   });
   return parts.join(" · ");

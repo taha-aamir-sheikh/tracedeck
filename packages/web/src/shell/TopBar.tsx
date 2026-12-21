@@ -2,6 +2,7 @@ import type { ProjectUse } from "@tracedeck/core";
 import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
 import type { Filter, Range } from "../api.js";
+import { planName } from "../limits/LimitsPage.js";
 import { useLive, type LiveStatus } from "../live.js";
 import { useNames } from "../names.js";
 import { Link, navigate } from "../router.js";
@@ -152,7 +153,7 @@ export function TopBar(props: TopBarProps) {
         ) : (
           <>
             <span className="sr-only">Plan: </span>
-            {plan}
+            {planName(plan)}
           </>
         )}
       </Link>

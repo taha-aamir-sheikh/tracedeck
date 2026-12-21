@@ -17,6 +17,9 @@ const PLANS = [
 
 type Plan = (typeof PLANS)[number][0];
 
+export const planName = (plan: string): string =>
+  PLANS.find(([id]) => id === plan)?.[1] ?? plan;
+
 const priceOf = (config: ConfigReply, plan: Plan): string => {
   const price = config.planPrices[plan];
   return price === undefined ? "Pay per use" : `$${price} a month`;

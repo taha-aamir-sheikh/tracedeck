@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LogStore, startServer } from "@tracedeck/server";
+import axe from "axe-core";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from "vitest";
 import { DEMO_NOW, writeDemo } from "./demo.js";
@@ -15,6 +16,17 @@ export interface Dashboard {
   readonly logs: string;
   /** Opens a path and waits until it has loaded. */
   readonly open: (path: string, heading: string | RegExp) => Promise<void>;
+}
+
+/** Every axe violation on the page as it is now, of any impact. */
+export async function axeIssues(page: Page): Promise<string[]> {
+  await page.evaluate(axe.source);
+  return page.evaluate(async () => {
+    const { violations } = await (
+      globalThis as unknown as { axe: typeof axe }
+    ).axe.run();
+    return violations.map(({ id, nodes }) => `${id}: ${nodes[0]?.html ?? ""}`);
+  });
 }
 
 /**

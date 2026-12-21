@@ -17,6 +17,8 @@ const REPLAY_SHORTCUTS = [
   [["Space"], "Play or pause"],
   [["e"], "Next error"],
   [["f"], "Choose which steps to show"],
+  [["← →"], "One step, on the timeline"],
+  [["Home End"], "First or last step, on the timeline"],
 ] as const;
 
 interface ShortcutListProps {

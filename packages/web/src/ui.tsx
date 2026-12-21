@@ -114,7 +114,7 @@ export function TablePanel({
     <div
       className={`panel table-panel ${className}`}
       role="region"
-      aria-label={label}
+      aria-label={`${label} table`}
       tabIndex={0}
     >
       <table>{children}</table>

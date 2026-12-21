@@ -104,6 +104,7 @@ select:hover {
 
 select {
   background: var(--bg);
+  cursor: pointer;
   max-width: 180px;
 }
 
@@ -341,11 +342,6 @@ code {
   color: var(--secondary);
   font: 12px/1 var(--mono);
   padding: 7px 8px;
-}
-
-.chip,
-.plan {
-  text-transform: capitalize;
 }
 
 .nav {
@@ -591,6 +587,16 @@ h3 {
 .big-number {
   font: 500 28px/36px var(--mono);
   letter-spacing: -0.03em;
+}
+
+.big-number small {
+  color: var(--secondary);
+  font: 400 14px/20px var(--sans);
+  letter-spacing: normal;
+}
+
+.timeline + .big-number {
+  margin-top: 12px;
 }
 
 .multiple {

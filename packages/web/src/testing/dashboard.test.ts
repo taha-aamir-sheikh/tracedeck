@@ -1,9 +1,8 @@
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { SecretReport } from "@tracedeck/server";
-import axe from "axe-core";
 import { describe, expect, test } from "vitest";
-import { setUpDashboard } from "./browser.js";
+import { axeIssues, setUpDashboard } from "./browser.js";
 import {
   DEMO_NAMES,
   DEMO_REPLAY_ID,
@@ -12,7 +11,8 @@ import {
   RUNNING_LOG,
 } from "./demo.js";
 
-const WIDTHS = [400, 720, 1440];
+/** 1536 is a 1920 screen at 125% Windows zoom. */
+const WIDTHS = [400, 720, 1280, 1440, 1536, 1920];
 const PAGES = [
   ["/", "Overview"],
   ["/sessions", "Sessions"],
@@ -22,7 +22,7 @@ const PAGES = [
 ] as const;
 const [, , , , REPLAY] = PAGES;
 /** `pnpm screenshots` saves them in the repo. Other runs only check that it works. */
-const SAVES_SCREENSHOTS = import.meta.env.MODE === "screenshots";
+const SAVES_SCREENSHOTS = process.env["npm_lifecycle_event"] === "screenshots";
 
 const dashboard = setUpDashboard();
 
@@ -143,26 +143,19 @@ describe("dashboard in a real browser", () => {
     await page.getByRole("heading", { level: 1, name: "Sessions" }).waitFor();
   });
 
-  test("axe finds no serious or critical accessibility issues", async () => {
+  test("axe finds no accessibility issues, with names shown or hidden", async () => {
     const { page, open } = dashboard;
-    for (const [path, heading] of PAGES) {
-      for (const width of [1440, 400]) {
-        await page.setViewportSize({ width, height: 1000 });
-        await open(path, heading);
-        await page.evaluate(axe.source);
-        const found = await page.evaluate(async () => {
-          const { violations } = await (
-            globalThis as unknown as { axe: typeof axe }
-          ).axe.run();
-          return violations
-            .filter(
-              ({ impact }) => impact === "serious" || impact === "critical",
-            )
-            .map(({ id, nodes }) => `${id}: ${nodes[0]?.html ?? ""}`);
-        });
-        expect(found, `${path} at ${width}`).toEqual([]);
+    for (const hidden of [false, true]) {
+      if (hidden) await page.keyboard.press("h");
+      for (const [path, heading] of PAGES) {
+        for (const width of [1440, 400]) {
+          await page.setViewportSize({ width, height: 1000 });
+          await open(path, hidden && path === REPLAY[0] ? /^Session/ : heading);
+          expect(await axeIssues(page), `${path} at ${width}`).toEqual([]);
+        }
       }
     }
+    await page.keyboard.press("h");
   });
 
   test.each(WIDTHS)(
