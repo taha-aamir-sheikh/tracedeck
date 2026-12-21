@@ -304,37 +304,33 @@ describe("tracedeck without a command", () => {
 });
 
 describe("tracedeck open", () => {
-  test(
-    "gets a new link from a running TraceDeck",
-    { timeout: 20_000 },
-    async () => {
-      const opened: string[] = [];
-      const openBrowser = (file: string): Promise<boolean> => {
-        opened.push(file);
-        return Promise.resolve(true);
-      };
-      await run(
-        [],
-        environment({
-          openBrowser,
-          stopped: async () => {
-            const { port } = new URL(origin());
-            const first = await urlIn(opened[0] ?? "");
-            const again = ["open", "--port", port];
-            expect(await run(again, environment({ openBrowser }))).toBe(0);
-            const second = await urlIn(opened[1] ?? "");
-            expect(second).not.toBe(first);
-            expect(await statusOf(first)).toBe(401);
-            expect(await statusOf(second)).toBe(200);
-            expect(out).not.toContain("?t=");
-            expect(await readdir(join(home, ".tracedeck"))).not.toContain(
-              `open-${port}.request`,
-            );
-          },
-        }),
-      );
-    },
-  );
+  test("gets a new link from a running TraceDeck", async () => {
+    const opened: string[] = [];
+    const openBrowser = (file: string): Promise<boolean> => {
+      opened.push(file);
+      return Promise.resolve(true);
+    };
+    await run(
+      [],
+      environment({
+        openBrowser,
+        stopped: async () => {
+          const { port } = new URL(origin());
+          const first = await urlIn(opened[0] ?? "");
+          const again = ["open", "--port", port];
+          expect(await run(again, environment({ openBrowser }))).toBe(0);
+          const second = await urlIn(opened[1] ?? "");
+          expect(second).not.toBe(first);
+          expect(await statusOf(first)).toBe(401);
+          expect(await statusOf(second)).toBe(200);
+          expect(out).not.toContain("?t=");
+          expect(await readdir(join(home, ".tracedeck"))).not.toContain(
+            `open-${port}.request`,
+          );
+        },
+      }),
+    );
+  });
 
   test("says so when no TraceDeck runs on the port", async () => {
     const server = createServer().listen(0, "127.0.0.1");

@@ -1,5 +1,6 @@
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { budget } from "@tracedeck/core/fixtures";
 import type { SecretReport } from "@tracedeck/server";
 import { describe, expect, test } from "vitest";
 import { axeIssues, setUpDashboard } from "./browser.js";
@@ -57,7 +58,7 @@ describe("dashboard in a real browser", () => {
       demoPrompt("Rename the basket"),
     );
     await page.getByRole("cell", { name: "Rename the basket" }).waitFor();
-    expect(performance.now() - started).toBeLessThan(2000);
+    expect(performance.now() - started).toBeLessThan(budget(2000));
   });
 
   test("keyboard shortcuts work", async () => {

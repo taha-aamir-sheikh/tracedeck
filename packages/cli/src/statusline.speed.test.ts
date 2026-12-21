@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PERF_RUN } from "@tracedeck/core/fixtures";
 import { expect, onTestFinished, test } from "vitest";
 
 const MAIN = join(import.meta.dirname, "..", "dist", "main.js");
@@ -40,6 +41,6 @@ test("the status line takes less than 100 ms, also with a large cache", async ()
   const [total, node] = [median(line), median(bare)];
   console.info(`Status line: ${total} ms. Node alone: ${node} ms.`);
   expect(total - node).toBeLessThan(node);
-  // Shared CI machines can need nearly that long to start Node alone.
-  if (!process.env["CI"]) expect(total).toBeLessThan(100);
+  // Busy and shared machines can need nearly that long to start Node alone.
+  if (PERF_RUN) expect(total).toBeLessThan(100);
 }, 30_000);

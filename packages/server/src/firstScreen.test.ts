@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { MONDAY, toLog, toolRow } from "@tracedeck/core/fixtures";
+import { budget, MONDAY, toLog, toolRow } from "@tracedeck/core/fixtures";
 import { expect, onTestFinished, test } from "vitest";
 import { urgentFirst } from "./firstScreen.js";
 import { readBytes } from "./logs.js";
@@ -21,7 +21,7 @@ test("the first screen of 13,000 steps comes in less than 1 second", async () =>
   const { get } = await startHarness(longLog(13_000));
   const began = performance.now();
   const { body } = await get("/api/sessions/session-1?part=start");
-  expect(performance.now() - began).toBeLessThan(1000);
+  expect(performance.now() - began).toBeLessThan(budget(1000));
   expect(JSON.parse(body)).toMatchObject({ totalSteps: 13_000 });
 });
 

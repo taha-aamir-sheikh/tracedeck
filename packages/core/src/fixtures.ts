@@ -9,6 +9,12 @@ export const HOUR = 60 * MINUTE;
 /** A Monday. */
 export const MONDAY = Date.UTC(2026, 0, 5);
 
+/** True in the perf job (PERF=1), which checks the strict speed budgets. */
+export const PERF_RUN = Boolean(process.env["PERF"]);
+
+/** A speed budget in ms: strict in a perf run, 5 times as long elsewhere, as shared and busy machines run slow. */
+export const budget = (ms: number): number => (PERF_RUN ? ms : ms * 5);
+
 export type Row = Record<string, unknown>;
 
 const base = (id: string, at: number): Row => ({

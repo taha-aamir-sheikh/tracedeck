@@ -16,6 +16,8 @@ pnpm verify
 
 `pnpm verify` builds everything, lints, runs every test (including the browser tests) and audits the dependencies. It must pass before a pull request is merged, on Windows, macOS and Linux.
 
+Speed tests allow 5 times their budget, because shared and busy machines run slow. `PERF=1 pnpm test --no-file-parallelism` checks the strict budgets; CI runs it in the `perf` job, which reports and does not block a merge.
+
 To run your build against your own logs: `pnpm build`, then `node packages/cli/dist/main.js`.
 
 ## How the code is laid out

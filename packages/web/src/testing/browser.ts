@@ -98,7 +98,8 @@ export function setUpDashboard(
         console.error(`CSP violation: ${event.violatedDirective}`);
       });
     });
-    page.setDefaultTimeout(5000);
+    // Under the 30 s test timeout, so a missing element is named; a slow runner can need over 5 s for a page.
+    page.setDefaultTimeout(20_000);
     await page.goto(server.newSignInUrl());
     await page.getByText(/resets \d+:\d\d pm/).waitFor();
     await page.getByRole("cell", { name: "Running" }).first().waitFor();
