@@ -3,6 +3,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { config, limits } from "../testing/data.js";
 import { show } from "../testing/render.js";
+import { AlertBanner } from "./AlertBanner.js";
 import { activeAlerts, useNotifications, type Alert } from "./alerts.js";
 import { AlertSettings } from "./AlertSettings.js";
 
@@ -123,5 +124,27 @@ describe("browser notifications", () => {
       limitPercent: 83,
       paceMultiple: 1.5,
     });
+  });
+});
+
+describe("the alert banner", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", jsdom.window.localStorage);
+    localStorage.clear();
+  });
+
+  test("can be dismissed until a new alert comes", () => {
+    const window: Alert = { key: "limit 1", text: "Window is full." };
+    const pace: Alert = { key: "pace 1", text: "Fast week." };
+    const { unmount } = show(<AlertBanner alerts={[window, pace]} />);
+    const [first] = screen.getAllByRole("button", { name: "Dismiss" });
+    if (first) fireEvent.click(first);
+    expect(screen.queryByText("Window is full.")).toBeNull();
+    expect(screen.getByText("Fast week.")).toBeTruthy();
+    unmount();
+    const next: Alert = { key: "limit 2", text: "New window is full." };
+    show(<AlertBanner alerts={[window, pace, next]} />);
+    expect(screen.queryByText("Window is full.")).toBeNull();
+    expect(screen.getByText("New window is full.")).toBeTruthy();
   });
 });
