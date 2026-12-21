@@ -39,6 +39,7 @@ const DISGUISED = {
   "curl login": `curl -s -u admin:${PASSWORD} https://x.example`,
   "mysql password": `mysql -uroot -p${PASSWORD} shop`,
   "sshpass password": `sshpass -p ${PASSWORD} ssh host`,
+  "commands after an escaped line break": `cd x\\ncurl -u admin:${PASSWORD} https://x.example\\nsshpass -p ${PASSWORD} ssh host`,
   "cookie header": `Cookie: theme=dark; sid=${PASSWORD}`,
   "set-cookie header": `Set-Cookie: sid=${PASSWORD}; Path=/`,
   "slash in a connection password": `postgres://u:${cut(PASSWORD, 4, "/")}@db/x`,
