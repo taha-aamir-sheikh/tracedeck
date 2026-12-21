@@ -1,5 +1,5 @@
 import { existsSync, unwatchFile, watchFile } from "node:fs";
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import {
@@ -11,6 +11,7 @@ import {
 import type { LinkOptions } from "./args.js";
 import {
   isInUse,
+  linkIn,
   linkPage,
   linkPath,
   removeStaleLinks,
@@ -128,6 +129,18 @@ export async function openAgain(
     }
     await setTimeout(CHECK_MS);
   }
-  await showLink(options, port, link, env);
+  if (!options.printLink) {
+    await showLink(options, port, link, env);
+    return 0;
+  }
+  const url = linkIn(await readFile(link, "utf8"));
+  if (url === null) {
+    env.err(`Could not read the link in ${link}.\n`);
+    return 1;
+  }
+  env.out(
+    "Anyone who can see this terminal can use this link to sign in, once, within 2 minutes:",
+  );
+  env.out(url);
   return 0;
 }
