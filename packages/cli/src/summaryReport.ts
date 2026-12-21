@@ -47,6 +47,14 @@ function weekLine({ thisWeekUsd, averageByNowUsd, pace }: WeeklyPace): string {
   return `This week since Monday: ${usd(thisWeekUsd)}, ${compared}`;
 }
 
+/** "five_hour" and "seven_day" as logged, in words. */
+const limitName = (type: string): string => {
+  if (type === "five_hour") return "5-hour";
+  return type.startsWith("seven_day")
+    ? `weekly${type.slice("seven_day".length).replaceAll("_", " ")}`
+    : type;
+};
+
 function limitLines(
   events: readonly LimitReached[],
   time: (at: string) => string,
@@ -56,7 +64,7 @@ function limitLines(
     .slice(-RECENT_LIMITS)
     .map(({ at, type, usage }) => [
       time(at),
-      type,
+      limitName(type),
       usage ? compact(usage.tokens.output) : "unknown",
       usage ? usd(usage.valueUsd) : "unknown",
     ]);
