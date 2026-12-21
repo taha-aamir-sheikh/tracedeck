@@ -99,7 +99,9 @@ describe("fixes from the user test, in a real browser", () => {
     await page.getByRole("button", { name: "Show 1 empty session" }).focus();
     await page.keyboard.press("Enter");
     const hide = page.getByRole("button", { name: "Hide 1 empty session" });
-    expect(await hide.evaluate((button) => button.matches(":focus"))).toBe(true);
+    expect(await hide.evaluate((button) => button.matches(":focus"))).toBe(
+      true,
+    );
     expect(Number.parseInt(await status.innerText(), 10)).toBe(before + 1);
     expect(await page.getByText(/^Untitled session · \w+ \d+$/).count()).toBe(
       1,
