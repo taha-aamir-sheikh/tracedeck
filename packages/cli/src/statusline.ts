@@ -167,5 +167,7 @@ export function statusLineSetup(script: string): string {
     "",
     "The line shows how full your 5-hour window is and when it resets, how full",
     "the context of this session is, and what this session would cost on the API.",
+    "The window part shows when Claude Code sends it, or when the TraceDeck",
+    "dashboard ran in the last 10 minutes.",
   ].join("\n");
 }

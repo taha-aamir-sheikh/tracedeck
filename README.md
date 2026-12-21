@@ -47,7 +47,7 @@ Your browser opens the dashboard. The link it uses works once, so nobody else on
 TraceDeck · window 57% · resets 5:30 pm · ctx 42% · active 45m · ≈$22.96 at API prices
 ```
 
-Run `tracedeck statusline --setup` to see the setting to add to Claude Code.
+Run `tracedeck statusline --setup` to see the setting to add to Claude Code. The window part shows when Claude Code sends it, or when the TraceDeck dashboard ran in the last 10 minutes.
 
 **Export and reports.** The Sessions page saves what you see, or your usage per day, as CSV or JSON, with an option to hide names. The same works in the terminal:
 
