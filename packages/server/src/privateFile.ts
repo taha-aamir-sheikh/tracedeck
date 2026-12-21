@@ -55,8 +55,10 @@ export async function writePrivateFile(
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporary, content, { mode: 0o600, flag: "wx" });
+    // Empty until only its owner can read it, as the content can be a sign-in link.
+    await writeFile(temporary, "", { mode: 0o600, flag: "wx" });
     await ownerOnlyOnWindows(temporary);
+    await writeFile(temporary, content);
     await replace(temporary, path);
   } catch (error) {
     await rm(temporary, { force: true });
