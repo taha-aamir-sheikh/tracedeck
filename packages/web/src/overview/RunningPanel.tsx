@@ -87,14 +87,13 @@ interface RunningPanelProps {
 function RunningSessions({ project }: RunningPanelProps) {
   const { running, status } = useLive();
   const isNarrow = useNarrow();
-  if (status === "stopped" || (running === null && status === "reconnecting"))
+  // The banner above the page says when TraceDeck stopped, so this stays quiet.
+  if (running === null && status === "stopped")
+    return <Empty>Not known while TraceDeck is stopped.</Empty>;
+  if (running === null && status === "reconnecting")
     return (
       <div className="failed" role="alert">
-        <p>
-          {status === "stopped"
-            ? "Live updates have stopped. Start TraceDeck again in your terminal."
-            : "The live connection was lost. Trying to connect again."}
-        </p>
+        <p>The live connection was lost. Trying to connect again.</p>
       </div>
     );
   if (running === null) return <Loading what="running sessions" rows={2} />;

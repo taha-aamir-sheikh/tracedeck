@@ -16,6 +16,7 @@ import { needAttention, ShieldPage } from "./shield/ShieldPage.js";
 import { Footer } from "./shell/Footer.js";
 import { Nav } from "./shell/Nav.js";
 import { ShortcutsDialog } from "./shell/ShortcutsDialog.js";
+import { StoppedBanner } from "./shell/StoppedBanner.js";
 import { TopBar } from "./shell/TopBar.js";
 import { useShortcuts } from "./shell/useShortcuts.js";
 import { Empty } from "./ui.js";
@@ -105,7 +106,7 @@ function Shell({ filter, setFilter, projects }: ShellProps) {
     `/api/secrets${filter.project === null ? "" : `?${new URLSearchParams({ project: filter.project }).toString()}`}`,
   );
   const settings = useSettings();
-  const { running } = useLive();
+  const { running, status } = useLive();
   const alertSettings = settings.config?.alerts;
   const alerts = useMemo(
     () =>
@@ -156,7 +157,13 @@ function Shell({ filter, setFilter, projects }: ShellProps) {
           setMenuOpen(false);
         }}
       />
-      <main id="main" ref={main} tabIndex={-1}>
+      <main
+        id="main"
+        ref={main}
+        tabIndex={-1}
+        className={status === "stopped" ? "stale" : undefined}
+      >
+        <StoppedBanner />
         <AlertBanner alerts={alerts} />
         {isEmpty ? (
           <Empty>No Claude Code sessions found in ~/.claude yet</Empty>

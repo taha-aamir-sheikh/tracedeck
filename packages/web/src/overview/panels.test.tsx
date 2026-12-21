@@ -164,8 +164,21 @@ describe("RunningPanel", () => {
     const empty = show(<RunningPanel project={null} />);
     expect(mainText()).toContain("No session was active in the last 2 minutes");
     empty.unmount();
-    show(<RunningPanel project={null} />, { status: "stopped" });
-    expect(screen.getByRole("alert").textContent).toContain("Start TraceDeck");
+    const lost = show(<RunningPanel project={null} />, {
+      status: "reconnecting",
+      running: null,
+    });
+    expect(screen.getByRole("alert").textContent).toContain("connect again");
+    lost.unmount();
+    // The banner over the page says it, so the panel keeps the last list or stays quiet.
+    const stopped = show(<RunningPanel project={null} />, {
+      status: "stopped",
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mainText()).toContain("No session was active");
+    stopped.unmount();
+    show(<RunningPanel project={null} />, { status: "stopped", running: null });
+    expect(mainText()).toContain("Not known while TraceDeck is stopped");
   });
 });
 

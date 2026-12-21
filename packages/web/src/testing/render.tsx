@@ -30,6 +30,7 @@ export function show(content: ReactNode, live: Partial<Live> = {}) {
     status: "live",
     running: [],
     updatedAt: null,
+    lostAt: null,
     onChange: () => () => undefined,
     ...live,
   };

@@ -14,7 +14,7 @@
     "test": "vitest run src",
     "verify": "pnpm build && pnpm lint && pnpm test && pnpm audit --prod",
     "verify-totals": "pnpm build && node scripts/verify-totals.mjs",
-    "screenshots":"pnpm build && vitest run dashboard --mode screenshots -t screenshots"
+    "screenshots": "pnpm build && vitest run dashboard --mode screenshots -t screenshots"
   },
   "devDependencies": {
     "@types/node": "20.19.43",

@@ -122,6 +122,35 @@ describe("app", () => {
     await screen.findByText("No Claude Code sessions found in ~/.claude yet");
   });
 
+  test("reconnects for 10 s, then says TraceDeck stopped and keeps the last numbers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      show(<App />);
+      await screen.findByText(/On pace to hit your limit/);
+      emit("open", null);
+      emit("error", null);
+      expect(screen.getByText("Reconnecting")).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(9_000));
+      expect(screen.queryByText(/TraceDeck stopped/)).toBeNull();
+
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      const said = screen.getByText(/to start it again/);
+      const banner = within(said.closest<HTMLElement>("[role=alert]") ?? said);
+      expect(said.textContent).toBe(
+        "TraceDeck stopped. Run tracedeck in your terminal to start it again.",
+      );
+      banner.getByText(/^Showing data from \d+:\d\d [ap]m$/);
+      screen.getByText(/On pace to hit your limit/);
+      expect(screen.getByRole("main").className).toBe("stale");
+
+      emit("open", null);
+      expect(screen.queryByText(/TraceDeck stopped/)).toBeNull();
+      expect(screen.getByRole("main").className).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("shows errors in place when the API fails, and recovers", async () => {
     const saved = answers;
     answers = { "/api/projects": saved["/api/projects"] };

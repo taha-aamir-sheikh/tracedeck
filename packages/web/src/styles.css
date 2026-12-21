@@ -1355,6 +1355,26 @@ button.primary:disabled {
   color: var(--muted);
 }
 
+.stopped-banner {
+  border: 1px solid var(--warning);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.stopped-banner strong {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.stopped-banner .note {
+  margin: 4px 0 0;
+}
+
+/* The last numbers look old but keep their contrast, which opacity would lower. */
+.stale > :not(.stopped-banner) {
+  filter: grayscale(1);
+}
+
 .mismatch {
   border-left: 2px solid var(--warning);
   margin: 0 0 12px;
