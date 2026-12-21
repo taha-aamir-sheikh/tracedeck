@@ -86,10 +86,14 @@ function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): T[][] {
   return [...groups.values()];
 }
 
-/** When unsure, a secret needs attention: one real sighting is enough. */
+/**
+ * When unsure, a secret needs attention: one real sighting is enough. A test folder calms only
+ * a value found by its name, because real keys are often committed in test fixtures.
+ */
 function testReason(sightings: readonly Sighting[]): TestReason | null {
   const reasons = sightings.map(
-    ({ test, inTestFile }) => test ?? (inTestFile ? "test-path" : null),
+    ({ type, test, inTestFile }) =>
+      test ?? (inTestFile && type === "secret" ? "test-path" : null),
   );
   return reasons.every((reason) => reason !== null)
     ? (reasons[0] ?? null)

@@ -225,7 +225,7 @@ export const DEMO_DOCS_KEY = "AKIAIOSFODNN7EXAMPLE";
 export const DEMO_TEST_FILE_KEY = `sk-ant-api03-${randomText(93)}`;
 const KEYS_ID = sessionId(5);
 
-/** A session with a temporary AWS key, a key from AWS's docs and one in a test file. */
+/** A session with a temporary AWS key, a key from AWS's docs and a real-looking one in a test file. */
 function keysLog(): Uint8Array {
   const start = DEMO_NOW - 3 * DAY;
   const place = { cwd: `${ROOT}/infra-tools`, sessionId: KEYS_ID };

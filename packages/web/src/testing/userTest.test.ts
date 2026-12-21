@@ -169,7 +169,7 @@ describe("fixes from the user test, in a real browser", () => {
     await open("/shield", "Secret Shield");
     const status = page.locator(".title-row [role=status]");
     expect(await status.innerText()).toMatch(
-      /^All time · \d+ need attention · 1 found by name only · 1 looks like a test value · 1 example key$/,
+      /^All time · \d+ need attention · 1 found by name only · 1 example key$/,
     );
     const attention = Number(
       /(\d+) need attention/.exec(await status.innerText())?.[1],
