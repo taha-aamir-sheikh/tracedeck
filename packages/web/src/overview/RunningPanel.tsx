@@ -60,7 +60,7 @@ function Row({ session }: { readonly session: RunningSession }) {
         <span className="dot" />
         <span className="sr-only">Running</span>
       </td>
-      <td>
+      <td className="primary">
         <PlaceName name={names.project(project)} />
       </td>
       <CutCell full={names.text(taskOf(names, session), project)}>

@@ -103,7 +103,7 @@ function Row({ session, range }: SessionProps) {
       <td className={errors.length > 0 ? "number danger" : "number"}>
         {count(errors.length)}
       </td>
-      <td className="number">{sessionValue(session)}</td>
+      <td className="number value">{sessionValue(session)}</td>
       <td>
         <Status {...session} />
       </td>

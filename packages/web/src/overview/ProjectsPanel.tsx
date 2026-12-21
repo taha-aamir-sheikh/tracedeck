@@ -128,7 +128,7 @@ function Projects({ projects, now }: Pick<SummaryData, "projects" | "now">) {
             {shown.map(
               ({ project, sessions, activeMs, lastActiveAt, usage }) => (
                 <tr key={project}>
-                  <td>
+                  <td className="primary">
                     <PlaceName name={names.project(project)} />
                   </td>
                   <td className="number">
@@ -140,7 +140,7 @@ function Projects({ projects, now }: Pick<SummaryData, "projects" | "now">) {
                   <td>
                     <Meter share={shareOf(usage.valueUsd)} />
                   </td>
-                  <td className="number">{usd(usage.valueUsd)}</td>
+                  <td className="number value">{usd(usage.valueUsd)}</td>
                 </tr>
               ),
             )}
