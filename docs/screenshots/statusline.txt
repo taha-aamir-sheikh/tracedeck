@@ -3,15 +3,15 @@ Example output of `tracedeck statusline`, from made-up data.
 With the limits that Claude Code gives on Pro, Max and Ultra, and the active time
 that a running TraceDeck saved:
 
-  TraceDeck · window 57% · resets 5:30 pm · ctx 42% · active 45m · ≈$22.96
+  TraceDeck · window 57% · resets 5:30 pm · ctx 42% · active 45m · ≈$22.96 at API prices
 
 Without them, with the share that a running TraceDeck saved:
 
-  TraceDeck · window ≈32% · resets 5:30 pm · ctx 42% · active 45m · ≈$22.96
+  TraceDeck · window ≈32% · resets 5:30 pm · ctx 42% · active 45m · ≈$22.96 at API prices
 
 Without both, for example with an API key:
 
-  TraceDeck · ctx 42% · ≈$22.96
+  TraceDeck · ctx 42% · ≈$22.96 at API prices
 
 Without any data, or after an error:
 

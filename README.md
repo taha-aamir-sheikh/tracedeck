@@ -53,7 +53,7 @@ It lists the keys, tokens and passwords found in your logs as masked previews, w
 `tracedeck statusline` prints one line for Claude Code's status line:
 
 ```
-TraceDeck · window 57% · resets 5:30 pm · ctx 42% · ≈$22.96
+TraceDeck · window 57% · resets 5:30 pm · ctx 42% · active 45m · ≈$22.96 at API prices
 ```
 
 These are your 5-hour window, the context of this session, and what the session would cost on the API. Run `node packages/cli/dist/main.js statusline --setup` for the setting to add to Claude Code.
