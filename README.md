@@ -92,7 +92,9 @@ tracedeck export --format csv --days 30 --hide-names --out sessions.csv
 
 **Where do the numbers come from if I use Claude on several computers?** Only this computer's Claude Code logs. Usage elsewhere still counts toward your limits, which is one reason the limits are estimates.
 
-**How do I remove it?** Delete `~/.tracedeck`. TraceDeck changes nothing else.
+**The browser can't open the sign-in file.** Some browsers can't open files in hidden folders such as `~/.tracedeck`, for example Firefox installed as a Snap on Ubuntu. Start TraceDeck, then run `tracedeck open --print-link` in another terminal and paste the link into the browser. Anyone who can see your terminal can use that link, once, within 2 minutes, so the link is never printed unless you ask.
+
+**How do I remove it?** Stop TraceDeck, run `npm uninstall -g tracedeck` if you installed it, remove the `statusLine` setting from `~/.claude/settings.json` if you added it, and delete `~/.tracedeck`. TraceDeck changes nothing else.
 
 ## Contributing
 
