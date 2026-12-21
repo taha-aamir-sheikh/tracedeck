@@ -10,6 +10,18 @@ export function usd(value: number): string {
   return `≈ ${text}`;
 }
 
+/** A session's value, saying so when some of its replies use a model with no known price. */
+export function sessionValue({
+  valueUsd,
+  unpricedCalls,
+}: {
+  readonly valueUsd: number;
+  readonly unpricedCalls: number;
+}): string {
+  if (unpricedCalls === 0) return usd(valueUsd);
+  return valueUsd === 0 ? "price unknown" : `${usd(valueUsd)} + price unknown`;
+}
+
 export const count = (value: number): string => value.toLocaleString("en-US");
 
 export const compact = (value: number): string =>

@@ -1,7 +1,7 @@
 import type { ReplayStep } from "@tracedeck/core";
 import { activeUntil, type Span } from "@tracedeck/core/spans";
 import type { SessionReplay } from "@tracedeck/server";
-import { count, dateTime, duration, usd } from "../format.js";
+import { count, dateTime, duration, sessionValue } from "../format.js";
 import { sessionTitle, type Names } from "../names.js";
 
 export type StepFilter =
@@ -129,7 +129,7 @@ export function sessionFacts(replay: SessionReplay, names: Names) {
       replay.models.length > 1 ? "Models" : "Model",
       replay.models.join(", ") || "None",
     ],
-    ["Value", usd(replay.valueUsd)],
+    ["Value", sessionValue(replay)],
     ["Prompts", counted(countKind(replay.steps, "prompt"))],
     ["Files changed", counted(changedFiles(replay.steps).length)],
     ["Tool calls", count(replay.toolCalls)],

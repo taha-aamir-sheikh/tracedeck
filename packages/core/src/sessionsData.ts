@@ -1,5 +1,5 @@
 import { MAX_PATH, shorten } from "./excerpt.js";
-import { usageOf } from "./pricing.js";
+import { usageOf, type Usage } from "./pricing.js";
 import { COVERAGE, iso, type ReportQuery } from "./reportQuery.js";
 import type { Session } from "./sessions.js";
 import type { Tokens } from "./tokens.js";
@@ -28,6 +28,8 @@ export interface SessionData {
   readonly tokens: Tokens;
   readonly peakContextTokens: number;
   readonly valueUsd: number;
+  /** Replies by a model with no known price, which count as $0. */
+  readonly unpricedCalls: number;
   readonly waste: readonly WasteSignal[];
 }
 
@@ -37,6 +39,11 @@ export interface SessionsData {
   /** Newest first. */
   readonly sessions: readonly SessionData[];
 }
+
+const priced = ({ valueUsd, unpricedCalls }: Usage) => ({
+  valueUsd,
+  unpricedCalls,
+});
 
 export const sessionData = (session: Session): SessionData => ({
   id: session.id,
@@ -57,7 +64,7 @@ export const sessionData = (session: Session): SessionData => ({
   errors: session.errors.map(({ at, tool }) => ({ at: iso(at), tool })),
   tokens: session.tokens,
   peakContextTokens: session.peakContextTokens,
-  valueUsd: usageOf(session.calls).valueUsd,
+  ...priced(usageOf(session.calls)),
   waste: wasteSignals(session),
 });
 

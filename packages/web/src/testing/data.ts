@@ -119,6 +119,7 @@ export const session = (more: Partial<SessionRow> = {}): SessionRow => ({
   tokens: TOKENS,
   peakContextTokens: 1000,
   valueUsd: 12.5,
+  unpricedCalls: 0,
   waste: [],
   ...more,
 });

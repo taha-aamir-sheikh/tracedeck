@@ -7,7 +7,7 @@ import {
   count,
   dateTime,
   duration,
-  usd,
+  sessionValue,
 } from "../format.js";
 import { LogText, PlaceName, sessionTitle, useNames } from "../names.js";
 import { Link, navigate, sessionPath } from "../router.js";
@@ -103,7 +103,7 @@ function Row({ session, range }: SessionProps) {
       <td className={errors.length > 0 ? "number danger" : "number"}>
         {count(errors.length)}
       </td>
-      <td className="number">{usd(session.valueUsd)}</td>
+      <td className="number">{sessionValue(session)}</td>
       <td>
         <Status {...session} />
       </td>
@@ -122,7 +122,7 @@ function Stacked({ session }: SessionProps) {
         dateTime(session.startedAt),
         `${duration(session.activeMs)} active${session.partial ? " (partial)" : ""}`,
       ]}
-      value={usd(session.valueUsd)}
+      value={sessionValue(session)}
       status={<Status {...session} />}
     />
   );

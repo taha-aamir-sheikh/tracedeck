@@ -29,6 +29,7 @@ const SESSION: NamedSession = {
   tokens: { ...NO_TOKENS, output: 1000 },
   peakContextTokens: 1000,
   valueUsd: 1.234567,
+  unpricedCalls: 0,
   waste: [],
 };
 
