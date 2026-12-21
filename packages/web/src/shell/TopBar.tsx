@@ -24,7 +24,15 @@ const STATUS: Readonly<Record<LiveStatus, string>> = {
 function LiveIndicator() {
   const { status, running } = useLive();
   return (
-    <p className={`live ${status}`} role="status">
+    <p
+      className={`live ${status}`}
+      role="status"
+      title={
+        status === "live"
+          ? "Updates within about a second when Claude Code writes its logs."
+          : undefined
+      }
+    >
       <span className="dot" aria-hidden="true" />
       {STATUS[status]}
       {status === "live" && running !== null && ` · ${running.length} running`}
@@ -132,6 +140,9 @@ export function TopBar(props: TopBarProps) {
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
+            // The sessions page filters as you type, so typing anywhere goes there.
+            if (event.target.value !== "" && location.pathname !== "/sessions")
+              navigate("/sessions");
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") event.currentTarget.blur();

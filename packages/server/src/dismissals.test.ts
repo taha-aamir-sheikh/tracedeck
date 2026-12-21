@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { MONDAY, promptRow, randomText, toLog } from "@tracedeck/core/fixtures";
+import {
+  HOUR,
+  MONDAY,
+  promptRow,
+  randomText,
+  toLog,
+} from "@tracedeck/core/fixtures";
 import { describe, expect, test } from "vitest";
 import type { ConfigReply, SecretReport } from "./api.js";
 import { parseDismissFile, parseDismissRequest } from "./dismissals.js";
@@ -65,6 +71,38 @@ describe("dismissing a secret", () => {
     });
     expect((await secrets())[0]?.dismissed).toBeNull();
     expect(await sha256(log)).toBe(before);
+  });
+
+  test("a short secret seen after its dismissal shows again, as it cannot be told from a new one", async () => {
+    let now = MONDAY + HOUR;
+    const link = (password: string) => `postgres://admin:${password}@db/shop`;
+    const { get, send, cookie, server } = await startHarness(
+      toLog([
+        promptRow("a", MONDAY, link("hunter2")),
+        promptRow("b", MONDAY + 2 * HOUR, link("Zq81-vNp")),
+      ]),
+      () => now,
+    );
+    const { csrf } = JSON.parse((await get("/api/config")).body) as ConfigReply;
+    const headers = { cookie, origin: server.origin, "x-tracedeck-csrf": csrf };
+    const secrets = async () =>
+      JSON.parse((await get("/api/secrets")).body) as SecretReport[];
+    const [found] = await secrets();
+    if (!found) throw new Error("No secret found");
+    const dismiss = () =>
+      send(
+        "/api/dismissals",
+        headers,
+        "PUT",
+        JSON.stringify({ id: found.id, reason: "test-value" }),
+      );
+    await dismiss();
+    expect((await secrets())[0]?.dismissed).toBeNull();
+    now = MONDAY + 3 * HOUR;
+    await dismiss();
+    expect((await secrets())[0]?.dismissed).toMatchObject({
+      reason: "test-value",
+    });
   });
 
   test("refuses a missing token and anything but an id and a known reason", async () => {

@@ -21,8 +21,8 @@ export function ownerIn(
 }
 
 /**
- * Whether a connection comes from this user. Only Linux tells, and there other users can see
- * the command that opens the browser with its link.
+ * Whether a connection comes from this user. Only Linux tells. Other users cannot read the link
+ * file, so this is a second wall in case a link leaks.
  */
 export function isSameUser({ remotePort, localPort }: Socket): boolean {
   const own = process.getuid?.();

@@ -60,7 +60,7 @@ function Row({ session }: { readonly session: RunningSession }) {
         <span className="dot" />
         <span className="sr-only">Running</span>
       </td>
-      <td>
+      <td className="primary">
         <PlaceName name={names.project(project)} />
       </td>
       <CutCell full={names.text(taskOf(names, session), project)}>
@@ -121,7 +121,7 @@ function RunningSessions({ project }: RunningPanelProps) {
           <th>Current task</th>
           <th>Context</th>
           <th>Activity</th>
-          <th className="number">Duration</th>
+          <th className="number">Active</th>
           <th>
             <span className="sr-only">Action</span>
           </th>

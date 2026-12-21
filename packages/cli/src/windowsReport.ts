@@ -8,12 +8,12 @@ import {
   type ReportInput,
 } from "./report.js";
 
-const COLUMNS = [
+const columns = (value: string): string[] => [
   "Start",
   "End",
   "Replies",
   "Output",
-  "Value",
+  value,
   "Limit",
   "Times",
 ];
@@ -36,11 +36,10 @@ export function windowsReport(input: ReportInput): Report {
       ...heading(input),
       "",
       ...(rows.length > 0
-        ? table([COLUMNS, ...rows])
+        ? table([columns(valueLabel(plan)), ...rows])
         : ["No usage in this period."]),
       "",
       "Times: logged = from a reset time in the logs, estimated = from the first reply.",
-      `Value = ${valueLabel(plan)}.`,
       ...valueNotes(usageOf(recent.flatMap((session) => session.calls))),
     ],
     json: data,

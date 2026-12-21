@@ -52,6 +52,7 @@ export const usd = (value: number): string =>
 export function duration(ms: number): string {
   // Never more than the clock of a replay shows.
   const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "<1m";
   return minutes < 60
     ? `${minutes}m`
     : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;

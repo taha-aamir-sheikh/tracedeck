@@ -19,6 +19,7 @@ const PAGES = [
   ["/limits", "Plan and limits"],
   ["/shield", "Secret Shield"],
   [`/sessions/${DEMO_REPLAY_ID}#step-11`, "Refunds over $500"],
+  ["/no-such-page", "Page not found"],
 ] as const;
 const [, , , , REPLAY] = PAGES;
 /** `pnpm screenshots` saves them in the repo. Other runs only check that it works. */
@@ -68,8 +69,13 @@ describe("dashboard in a real browser", () => {
       true,
     );
     await keyboard.type("refunds gh");
+    // Typing goes to the sessions, which filter at once, and keeps the letters out of shortcuts.
+    await page.getByRole("heading", { level: 1, name: "Sessions" }).waitFor();
     expect(await search.inputValue()).toBe("refunds gh");
-    expect(page.url()).toBe(`${origin}/`);
+    expect(page.url()).toBe(`${origin}/sessions`);
+    expect(await search.evaluate((field) => field.matches(":focus"))).toBe(
+      true,
+    );
     await search.fill("refunds");
     await keyboard.press("Enter");
     await page.getByRole("heading", { level: 1, name: "Sessions" }).waitFor();

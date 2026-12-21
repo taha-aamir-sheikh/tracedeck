@@ -9,7 +9,7 @@ import { readCache, writeCache, type CacheEntry } from "./cache.js";
 import { loadConfig, saveConfig, type Config, type Plan } from "./config.js";
 import { Dismissals } from "./dismissals.js";
 import { loadLogs, type LoadedLogs, type OnProgress } from "./logs.js";
-import { writePrivateFile } from "./privateFile.js";
+import { makePrivateFolder, writePrivateFile } from "./privateFile.js";
 import { cachedRepoRoot } from "./repo.js";
 import { statusPath, type SavedStatus } from "./status.js";
 
@@ -40,6 +40,7 @@ export const projectsFolder = (home: string, claudeFolder?: string): string =>
 
 const pathsIn = ({ home, claudeFolder }: StoreOptions) => ({
   projects: projectsFolder(home, claudeFolder),
+  own: join(home, ".tracedeck"),
   cache: join(home, ".tracedeck", "cache.json"),
   config: join(home, ".tracedeck", "config.json"),
   dismissals: join(home, ".tracedeck", "dismissed.json"),
@@ -83,15 +84,20 @@ export class LogStore {
   static async open(options: StoreOptions): Promise<LogStore | null> {
     const { onProgress, warn } = options;
     const paths = pathsIn(options);
-    const config = await loadConfig(paths.config, warn);
-    const dismissals = await Dismissals.open(paths.dismissals, warn);
+    let logs: LoadedLogs;
     try {
       const cache = await readCache(paths.cache);
-      const logs = await loadLogs(paths.projects, cache, onProgress);
-      return new LogStore(paths, config, dismissals, logs);
+      logs = await loadLogs(paths.projects, cache, onProgress);
     } catch {
+      // Without logs, nothing is created in the home folder.
       return null;
     }
+    await makePrivateFolder(paths.own).catch(() => {
+      warn(`Could not make ${paths.own} private to you.`);
+    });
+    const config = await loadConfig(paths.config, warn);
+    const dismissals = await Dismissals.open(paths.dismissals, warn);
+    return new LogStore(paths, config, dismissals, logs);
   }
 
   get config(): Config {

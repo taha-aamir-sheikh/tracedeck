@@ -22,6 +22,10 @@ export const linkPage = (url: string): string =>
 <p><a href="${url}">Open TraceDeck</a></p>
 `;
 
+/** The link inside a page from `linkPage`. */
+export const linkIn = (page: string): string | null =>
+  /url=(http:\/\/127\.0\.0\.1:\d+\/\?t=[0-9a-f]+)"/.exec(page)?.[1] ?? null;
+
 export const isInUse = (port: number): Promise<boolean> =>
   new Promise((resolve) => {
     const socket = connect({ host: "127.0.0.1", port });

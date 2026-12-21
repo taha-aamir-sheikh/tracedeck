@@ -474,15 +474,16 @@ dialog dd {
 /* Page parts */
 
 h1 {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 28px;
 }
 
 h2 {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
+  line-height: 22px;
 }
 
 h3 {
@@ -548,7 +549,7 @@ h3 {
 
 .headline {
   font-size: 20px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.015em;
   line-height: 28px;
   margin-bottom: 20px;
@@ -570,12 +571,13 @@ h3 {
 }
 
 .facts dd {
-  font: 14px/24px var(--mono);
+  font: 600 14px/24px var(--mono);
 }
 
 .facts small {
   color: var(--muted);
   font-size: 12px;
+  font-weight: 400;
   margin-left: 8px;
 }
 
@@ -585,7 +587,7 @@ h3 {
 }
 
 .big-number {
-  font: 500 28px/36px var(--mono);
+  font: 600 28px/36px var(--mono);
   letter-spacing: -0.03em;
 }
 
@@ -677,6 +679,7 @@ h3 {
 }
 
 .stack-title {
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -740,7 +743,6 @@ h3 {
 }
 
 .sessions-table thead th {
-  background: var(--panel);
   box-shadow: inset 0 -1px var(--line);
   position: sticky;
   top: 0;
@@ -767,7 +769,18 @@ td {
 th {
   color: var(--muted);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 500;
+}
+
+/* A darker band sets the column names apart from the rows. */
+thead th {
+  background: var(--bg);
+}
+
+/* The name of each row is what the eye looks for first. */
+.primary,
+.sessions-table td.text {
+  font-weight: 600;
 }
 
 tbody tr {
@@ -780,9 +793,15 @@ td.number {
 }
 
 td.number {
+  color: var(--secondary);
   font-family: var(--mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+td.value {
+  color: var(--text);
+  font-weight: 600;
 }
 
 td.text {
@@ -1536,7 +1555,7 @@ input[type="checkbox"] {
 }
 
 .secret-name {
-  font-weight: 500;
+  font-weight: 600;
   min-width: 128px;
 }
 
@@ -1696,6 +1715,7 @@ svg text {
 
 .meter {
   align-items: center;
+  color: var(--secondary);
   display: inline-flex;
   font: 12px var(--mono);
   gap: 8px;

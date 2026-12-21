@@ -76,5 +76,14 @@ export const dateTime = (at: string): string =>
     }),
   );
 
+/** "just now", "5m ago", "2h ago" or "3d ago" */
+export function ago(at: string, now: string): string {
+  const minutes = Math.floor((Date.parse(now) - Date.parse(at)) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
+}
+
 export const day = (at: number): string =>
   new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });

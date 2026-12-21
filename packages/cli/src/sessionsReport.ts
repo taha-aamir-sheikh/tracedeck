@@ -17,7 +17,6 @@ const COLUMNS = [
   "Errors",
   "Peak context",
   "Output",
-  "Value",
 ];
 
 export function sessionsReport(input: ReportInput): Report {
@@ -40,10 +39,9 @@ export function sessionsReport(input: ReportInput): Report {
       ...heading(input),
       "",
       ...(rows.length > 0
-        ? table([COLUMNS, ...rows])
+        ? table([[...COLUMNS, valueLabel(plan)], ...rows])
         : ["No sessions in this period."]),
       "",
-      `Value = ${valueLabel(plan)}.`,
       ...valueNotes(usageOf(recent.flatMap((session) => session.calls))),
     ],
     json: data,

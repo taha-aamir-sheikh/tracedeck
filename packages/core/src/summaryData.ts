@@ -28,6 +28,7 @@ export interface ProjectUse {
   readonly folder: string | null;
   readonly sessions: number;
   readonly activeMs: number;
+  readonly lastActiveAt: string;
   readonly usage: Usage;
 }
 
@@ -138,6 +139,7 @@ export function projectsData({ recent }: ReportQuery): ProjectUse[] {
         folder: own[0]?.repoRoot ?? own[0]?.cwd ?? null,
         sessions: own.length,
         activeMs: sum(own, (session) => session.activeMs),
+        lastActiveAt: iso(Math.max(...own.map((session) => session.endedAt))),
         usage: usageOf(own.flatMap((session) => session.calls)),
       };
     })

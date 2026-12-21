@@ -47,7 +47,7 @@ Your browser opens the dashboard. The link it uses works once, so nobody else on
 TraceDeck · window 57% · resets 5:30 pm · ctx 42% · active 45m · ≈$22.96 at API prices
 ```
 
-Run `tracedeck statusline --setup` to see the setting to add to Claude Code.
+Run `tracedeck statusline --setup` to see the setting to add to Claude Code. The window part shows when Claude Code sends it, or when the TraceDeck dashboard ran in the last 10 minutes.
 
 **Export and reports.** The Sessions page saves what you see, or your usage per day, as CSV or JSON, with an option to hide names. The same works in the terminal:
 
@@ -76,6 +76,12 @@ tracedeck export --format csv --days 30 --hide-names --out sessions.csv
 - **Limits are learned, not official.** Anthropic does not publish limits as numbers, and they also count Claude on the web and your other devices. TraceDeck learns your usual limit from the times you reached it. Ultra limits vary by account ([Claude Monitor](https://claude-monitor.com/claude-ultra-plan-usage-limits), [Let's Data Science](https://letsdatascience.com/news/anthropic-removes-five-hour-claude-limit-for-verified-ultra-56c3c5dc)). Your exact usage is in Claude's Settings > Usage.
 - **Active time** leaves out breaks of more than 5 minutes and counts sub-agents that work at the same time once.
 
+## Limits
+
+- **Estimates, not a bill.** Every dollar figure is what the tokens would cost at API prices. It is not what you pay.
+- **This PC's Claude Code logs only.** Claude on the web, your phone and other computers are not counted. Two Claude accounts used on one PC are mixed into one set of numbers.
+- **Secret Shield finds common formats.** It can miss a secret in an unusual format, and it can show false alarms. Values found only by a name such as `DB_PASSWORD` are listed apart, under "Maybe".
+
 ## FAQ
 
 **Does it work without a subscription?** Yes. With an API key, the value becomes an estimated cost, and the 5-hour window does not apply.
@@ -86,7 +92,9 @@ tracedeck export --format csv --days 30 --hide-names --out sessions.csv
 
 **Where do the numbers come from if I use Claude on several computers?** Only this computer's Claude Code logs. Usage elsewhere still counts toward your limits, which is one reason the limits are estimates.
 
-**How do I remove it?** Delete `~/.tracedeck`. TraceDeck changes nothing else.
+**The browser can't open the sign-in file.** Some browsers can't open files in hidden folders such as `~/.tracedeck`, for example Firefox installed as a Snap on Ubuntu. Start TraceDeck, then run `tracedeck open --print-link` in another terminal and paste the link into the browser. Anyone who can see your terminal can use that link, once, within 2 minutes, so the link is never printed unless you ask.
+
+**How do I remove it?** Stop TraceDeck, run `npm uninstall -g tracedeck` if you installed it, remove the `statusLine` setting from `~/.claude/settings.json` if you added it, and delete `~/.tracedeck`. TraceDeck changes nothing else.
 
 ## Contributing
 

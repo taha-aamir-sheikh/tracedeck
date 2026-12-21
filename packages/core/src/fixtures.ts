@@ -266,6 +266,18 @@ export const SECRETS: readonly {
     (secret: string) => `Server=db;User Id=admin;Password=${secret};Pool=5`,
   ],
   [
+    "database command password",
+    "connection-password",
+    "hunter22",
+    (secret: string) => `mysql -uroot -p${secret} shop`,
+  ],
+  [
+    "known key behind a secret's name",
+    "openai-key",
+    `sk-proj-${randomText(80)}`,
+    (secret: string) => `OPENAI_API_KEY=${secret}`,
+  ],
+  [
     "env value",
     "secret",
     randomText(24),

@@ -125,21 +125,28 @@ describe("secretsData", () => {
     expect(JSON.stringify(summary)).not.toContain(KEY);
   });
 
-  test("a key only in test files looks like a test value, until it is seen elsewhere", async () => {
+  test("a value found by its name only in test files looks like a test value, until it is seen elsewhere", async () => {
+    const PASSWORD = `DB_PASSWORD=${randomText(24)}`;
     const inTests = [
       toolRow("a", MONDAY + 1, "t1", "Read", {
         file_path: "/work/shop/tests/fixtures/keys.ts",
       }),
-      output("b", MONDAY + 2, "t1", `const key = "${KEY}";`),
+      output("b", MONDAY + 2, "t1", `${PASSWORD}\nconst key = "${KEY}";`),
       toolRow("c", MONDAY + 3, "t2", "Write", {
         file_path: "/work/shop/src/auth.spec.ts",
-        content: KEY,
+        content: `${PASSWORD}\n${KEY}`,
       }),
     ];
     const tested = dataOf([await summaryOf(inTests)]);
-    expect(tested.map(({ test }) => test)).toEqual(["test-path"]);
-    const both = [...inTests, promptRow("d", MONDAY + 4, `use ${KEY}`)];
+    expect(tested.map(({ type, test }) => [type, test])).toEqual(
+      expect.arrayContaining([
+        ["secret", "test-path"],
+        ["aws-key", null],
+      ]),
+    );
+    const both = [...inTests, promptRow("d", MONDAY + 4, PASSWORD)];
     expect(dataOf([await summaryOf(both)]).map(({ test }) => test)).toEqual([
+      null,
       null,
     ]);
   });

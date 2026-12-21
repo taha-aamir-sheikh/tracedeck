@@ -136,10 +136,14 @@ const listSecrets = (
 ): SecretReport[] =>
   secretsData(query).map(({ print, ...finding }) => {
     const id = store.dismissals.idOf(finding.type, print);
+    const dismissed = store.dismissals.get(id);
+    // Short secrets share one finding per type, so a new one must not stay hidden.
+    const isNewer =
+      print === "" && dismissed && finding.lastSeen > dismissed.at;
     return {
       ...finding,
       id,
-      dismissed: store.dismissals.get(id),
+      dismissed: isNewer ? null : dismissed,
       places: finding.places.map((place) => ({
         ...place,
         path: join(store.projects, ...place.file.split("/")),

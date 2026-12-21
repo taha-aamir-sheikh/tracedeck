@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -26,37 +26,53 @@ async function replace(from: string, to: string, waitMs = 10): Promise<void> {
   }
 }
 
+const ICACLS = join(
+  process.env["SystemRoot"] ?? "C:\\Windows",
+  "System32",
+  "icacls.exe",
+);
+
 /**
  * Windows ignores file modes, and other programs may have widened the folders a file takes
- * its permissions from. So the file drops those and gets one rule: its owner only.
+ * its permissions from. So the file drops those and gets one rule: its owner only. A folder
+ * passes that rule on to what is made in it.
  */
-const ownerOnlyOnWindows = (path: string): Promise<unknown> =>
-  process.platform === "win32"
-    ? run(
-        join(
-          process.env["SystemRoot"] ?? "C:\\Windows",
-          "System32",
-          "icacls.exe",
-        ),
-        [
-          path,
-          "/inheritance:r",
-          "/grant:r",
-          `${process.env["USERDOMAIN"] ?? "."}\\${userInfo().username}:F`,
-        ],
-      )
-    : Promise.resolve();
+async function ownerOnlyOnWindows(
+  path: string,
+  isFolder = false,
+): Promise<void> {
+  if (process.platform !== "win32") return;
+  // Rights given to others by name outlast the next step, so a folder drops them first.
+  if (isFolder) await run(ICACLS, [path, "/reset"]);
+  const owner = `${process.env["USERDOMAIN"] ?? "."}\\${userInfo().username}`;
+  await run(ICACLS, [
+    path,
+    "/inheritance:r",
+    "/grant:r",
+    `${owner}:${isFolder ? "(OI)(CI)F" : "F"}`,
+  ]);
+}
+
+/** Makes a folder, or narrows one that exists, so that only its owner can use it. */
+export async function makePrivateFolder(path: string): Promise<void> {
+  await mkdir(path, { recursive: true, mode: 0o700 });
+  if (process.platform === "win32") await ownerOnlyOnWindows(path, true);
+  else await chmod(path, 0o700);
+}
 
 /** Replaces a file in one step, readable and writable by its owner only. */
 export async function writePrivateFile(
   path: string,
   content: string,
 ): Promise<void> {
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  const created = await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  if (created !== undefined) await makePrivateFolder(dirname(path));
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporary, content, { mode: 0o600, flag: "wx" });
+    // Empty until only its owner can read it, as the content can be a sign-in link.
+    await writeFile(temporary, "", { mode: 0o600, flag: "wx" });
     await ownerOnlyOnWindows(temporary);
+    await writeFile(temporary, content);
     await replace(temporary, path);
   } catch (error) {
     await rm(temporary, { force: true });

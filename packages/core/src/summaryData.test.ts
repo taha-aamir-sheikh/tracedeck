@@ -63,6 +63,13 @@ describe("summaryData", () => {
     });
   });
 
+  test("tells when each project was last active", async () => {
+    const { projects } = await dataOf(ROWS);
+    expect(projects.map(({ lastActiveAt }) => lastActiveAt)).toEqual([
+      new Date(NOW - HOUR).toISOString(),
+    ]);
+  });
+
   test("'today' starts at midnight in the given time zone", async () => {
     const today = await dataOf(ROWS, { days: "today" });
     expect(today.since).toBe("2026-01-05T00:00:00.000Z");

@@ -14,6 +14,8 @@ export interface ReportOptions {
 export interface LinkOptions {
   readonly port: number;
   readonly open: boolean;
+  /** Only with open: show the link itself, for browsers that cannot open the link file. */
+  readonly printLink: boolean;
 }
 
 export interface ServeOptions extends LinkOptions {
@@ -59,6 +61,8 @@ Commands:
 Options for the live page and open:
   --port <n>        Use this port (default ${DEFAULT_PORT})
   --no-open         Don't open the browser
+  --print-link      With open: print the link instead of opening it.
+                    Anyone who sees your terminal can then sign in.
 
 Options for commands:
   --days <n>        Show the last n days
@@ -115,6 +119,44 @@ function exportOptions(values: {
   };
 }
 
+const OPTIONS = {
+  days: { type: "string" },
+  project: { type: "string" },
+  json: { type: "boolean" },
+  port: { type: "string" },
+  "no-open": { type: "boolean" },
+  "print-link": { type: "boolean" },
+  format: { type: "string" },
+  daily: { type: "boolean" },
+  "hide-names": { type: "boolean" },
+  out: { type: "string" },
+  help: { type: "boolean", short: "h", default: false },
+  version: { type: "boolean", short: "v", default: false },
+} as const;
+
+/** Node's own messages name the option oddly, so they are said again more plainly. */
+function parsed(args: readonly string[]) {
+  try {
+    return parseArgs({
+      args: [...args],
+      allowPositionals: true,
+      options: OPTIONS,
+    });
+  } catch (error) {
+    const { code = "", message } = error as NodeJS.ErrnoException;
+    const name = /'(-[^', ]+)/.exec(message)?.[1] ?? "An option";
+    if (code === "ERR_PARSE_ARGS_UNKNOWN_OPTION")
+      throw new Error(`Unknown option ${name}.`);
+    if (code === "ERR_PARSE_ARGS_INVALID_OPTION_VALUE")
+      throw new Error(
+        message.includes("does not take")
+          ? `${name} takes no value.`
+          : `${name} needs a value, as in ${name} <value>.`,
+      );
+    throw error;
+  }
+}
+
 /** Returns "help" or "version" if one is wanted, and throws an Error with a readable message. */
 export function readOptions(
   args: readonly string[],
@@ -125,24 +167,9 @@ export function readOptions(
   | ExportOptions
   | "help"
   | "version" {
-  const { values, positionals } = parseArgs({
-    args: [...args],
-    allowPositionals: true,
-    options: {
-      days: { type: "string" },
-      project: { type: "string" },
-      json: { type: "boolean" },
-      port: { type: "string" },
-      "no-open": { type: "boolean" },
-      format: { type: "string" },
-      daily: { type: "boolean" },
-      "hide-names": { type: "boolean" },
-      out: { type: "string" },
-      help: { type: "boolean", short: "h", default: false },
-      version: { type: "boolean", short: "v", default: false },
-    },
-  });
+  const { values, positionals } = parsed(args);
   const { days, project, json, port, "no-open": noOpen } = values;
+  const printLink = values["print-link"];
   if (values.help) return "help";
   if (values.version) return "version";
   const [name, ...extra] = positionals;
@@ -151,6 +178,8 @@ export function readOptions(
     throw new Error(
       "--format, --daily, --hide-names and --out work only with export.",
     );
+  if (name !== "open" && printLink !== undefined)
+    throw new Error("--print-link works only with open.");
   if (name === undefined || name === "open") {
     if ((days ?? project ?? json) !== undefined)
       throw new Error("--days, --project and --json need a report command.");
@@ -158,7 +187,8 @@ export function readOptions(
     return {
       command: name ?? "serve",
       port: wholeNumber("--port", port, DEFAULT_PORT, 1024, 65_535),
-      open: !noOpen,
+      open: !noOpen && !printLink,
+      printLink: printLink ?? false,
     };
   }
   const command = COMMANDS.find((known) => known === name);

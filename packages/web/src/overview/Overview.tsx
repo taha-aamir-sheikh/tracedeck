@@ -21,7 +21,7 @@ function StatusLine({ summary }: { readonly summary: SummaryData }) {
       ? `≈ ${percent(open.forecast.usage.valueUsd / limit)} of window used`
       : null,
     open ? `resets ${clock(open.end)}` : "no window open",
-    `${running?.length ?? 0} live`,
+    `${running?.length ?? 0} running`,
     `updated ${clockWithSeconds(updatedAt ?? summary.now)}`,
   ];
   return <p className="status-line">{parts.filter(Boolean).join(" · ")}</p>;

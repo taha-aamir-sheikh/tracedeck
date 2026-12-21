@@ -5,6 +5,7 @@ import { RANGE_NAMES, type Loadable, type Range } from "../api.js";
 import { WindowBars } from "../charts/WindowBars.js";
 import type { Settings } from "../config.js";
 import { API_PRICES, count, times, usd } from "../format.js";
+import { useNames } from "../names.js";
 import { Empty, Help, Loaded, Loading, Section } from "../ui.js";
 import { AlertSettings } from "./AlertSettings.js";
 
@@ -114,17 +115,25 @@ const isApiMismatch = (
 interface MultipleProps {
   readonly summary: SummaryData;
   readonly range: Range;
+  readonly project: string | null;
 }
 
 /** The same multiple as on the overview, so a new plan shows its effect at once. */
-const Multiple = ({ summary, range }: MultipleProps) => (
-  <p className="multiple">
-    {summary.planMultiple === null
-      ? `${usd(summary.totals.usage.valueUsd)} at API prices, ${RANGE_NAMES[range]}`
-      : `≈ ${times(summary.planMultiple)} value at API prices, ${RANGE_NAMES[range]}`}{" "}
-    <Help text={API_PRICES} />
-  </p>
-);
+function Multiple({ summary, range, project }: MultipleProps) {
+  const names = useNames();
+  // The rest of the page is about all projects, so a chosen one is named.
+  const scope =
+    RANGE_NAMES[range] +
+    (project === null ? "" : `, ${names.project(project)} only`);
+  return (
+    <p className="multiple">
+      {summary.planMultiple === null
+        ? `${usd(summary.totals.usage.valueUsd)} at API prices, ${scope}`
+        : `≈ ${times(summary.planMultiple)} value at API prices, ${scope}`}{" "}
+      <Help text={API_PRICES} />
+    </p>
+  );
+}
 
 interface LimitProps {
   readonly name: string;
@@ -186,11 +195,12 @@ interface LimitsPageProps {
   readonly limits: Loadable<PlanLimits>;
   readonly summary: Loadable<SummaryData>;
   readonly range: Range;
+  readonly project: string | null;
   readonly settings: Settings;
 }
 
 export function LimitsPage(props: LimitsPageProps) {
-  const { limits, summary, range, settings } = props;
+  const { limits, summary, range, project, settings } = props;
   const { config, failedToLoad, failedToSave, save } = settings;
   return (
     <>
@@ -214,7 +224,9 @@ export function LimitsPage(props: LimitsPageProps) {
           <Empty>Could not load your settings.</Empty>
         )}
         {!config && !failedToLoad && <Loading what="your plan" rows={2} />}
-        {summary.data && <Multiple summary={summary.data} range={range} />}
+        {summary.data && (
+          <Multiple summary={summary.data} range={range} project={project} />
+        )}
         {failedToSave && (
           <p className="danger" role="alert">
             Could not save. Check that TraceDeck is still running and can write

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readdir,
@@ -62,11 +63,11 @@ const isGone = (file: string) =>
     expect(existsSync(file)).toBe(false);
   }, 10_000);
 
-/** Who may open a file, by the fixed ids of Windows, which are the same in every language. */
+/** Who may open a file or folder, by the fixed ids of Windows, which are the same in every language. */
 function readersOf(file: string): string[] {
   // .NET instead of Get-Acl, whose module may not load on build machines. Errors end the script.
   const script =
-    "$ErrorActionPreference = 'Stop'; [IO.File]::GetAccessControl($env:LINK_FILE).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value }; [Security.Principal.WindowsIdentity]::GetCurrent().User.Value";
+    "$ErrorActionPreference = 'Stop'; $p = $env:LINK_FILE; $acl = if ([IO.Directory]::Exists($p)) { [IO.Directory]::GetAccessControl($p) } else { [IO.File]::GetAccessControl($p) }; $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value }; [Security.Principal.WindowsIdentity]::GetCurrent().User.Value";
   return execFileSync(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-Command", script],
@@ -138,6 +139,32 @@ describe("tracedeck without a command", () => {
     expect(code).toBe(0);
   });
 
+  test("tracedeck open --print-link prints a fresh link with a warning, only when asked", async () => {
+    const code = await run(
+      [],
+      environment({
+        stopped: async () => {
+          const port = new URL(origin()).port;
+          out = "";
+          const opened = await run(
+            ["open", "--port", port, "--print-link"],
+            environment({
+              openBrowser: () => Promise.reject(new Error("must not open")),
+            }),
+          );
+          expect(opened).toBe(0);
+          expect(out).toMatch(/^Anyone who can see this terminal can use/);
+          const printed = /http:\S+/.exec(out)?.[0] ?? "";
+          expect(printed.startsWith(`${origin()}/?t=`)).toBe(true);
+          expect(await statusOf(printed)).toBe(200);
+          expect(await statusOf(printed)).toBe(401);
+        },
+      }),
+    );
+    expect(code).toBe(0);
+    expect(await run(["--print-link"], environment({}))).toBe(2);
+  });
+
   test("tracedeck open says so when nothing runs", async () => {
     const free = createServer().listen(0, "127.0.0.1");
     await once(free, "listening");
@@ -169,27 +196,39 @@ describe("tracedeck without a command", () => {
     expect(existsSync(path)).toBe(false);
   });
 
-  test("the link file is for its owner only", { timeout: 30_000 }, async () => {
-    await run(
-      ["--no-open"],
-      environment({
-        stopped: async () => {
-          const path = /saved in (.+)/.exec(out)?.[1] ?? "";
-          if (process.platform !== "win32") {
-            expect((await stat(path)).mode & 0o777).toBe(0o600);
-            expect((await stat(dirname(path))).mode & 0o777).toBe(0o700);
-            return;
-          }
-          const readers = readersOf(path);
-          const user = readers.pop() ?? "";
-          // The system, administrators and "owner rights" are the owner's own computer.
-          const trusted = ["S-1-5-18", "S-1-5-32-544", "S-1-3-4", user];
-          expect(readers.length).toBeGreaterThan(0);
-          for (const id of readers) expect(trusted).toContain(id);
-        },
-      }),
-    );
-  });
+  test(
+    "the link file and its folder are for their owner only, even if the folder was open to all",
+    { timeout: 30_000 },
+    async () => {
+      const folder = join(home, ".tracedeck");
+      await mkdir(folder, { mode: 0o755 });
+      if (process.platform === "win32")
+        execFileSync("icacls.exe", [folder, "/grant", "*S-1-1-0:(OI)(CI)R"]);
+      else await chmod(folder, 0o755);
+      await run(
+        ["--no-open"],
+        environment({
+          stopped: async () => {
+            const path = /saved in (.+)/.exec(out)?.[1] ?? "";
+            expect(dirname(path)).toBe(folder);
+            if (process.platform !== "win32") {
+              expect((await stat(path)).mode & 0o777).toBe(0o600);
+              expect((await stat(folder)).mode & 0o777).toBe(0o700);
+              return;
+            }
+            for (const file of [path, folder]) {
+              const readers = readersOf(file);
+              const user = readers.pop() ?? "";
+              // The system, administrators and "owner rights" are the owner's own computer.
+              const trusted = ["S-1-5-18", "S-1-5-32-544", "S-1-3-4", user];
+              expect(readers.length).toBeGreaterThan(0);
+              for (const id of readers) expect(trusted, file).toContain(id);
+            }
+          },
+        }),
+      );
+    },
+  );
 
   test("an unused link is deleted after 2 minutes", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -310,21 +349,30 @@ describe("tracedeck open", () => {
   });
 });
 
-test("reads --port and --no-open", () => {
-  expect(readOptions([])).toEqual({ command: "serve", port: 4317, open: true });
+test("reads --port, --no-open and --print-link", () => {
+  const options = { port: 4317, open: true, printLink: false };
+  expect(readOptions([])).toEqual({ command: "serve", ...options });
   expect(readOptions(["--port", "5000", "--no-open"])).toEqual({
     command: "serve",
+    ...options,
     port: 5000,
     open: false,
   });
   expect(readOptions(["open", "--port", "5000"])).toEqual({
     command: "open",
+    ...options,
     port: 5000,
-    open: true,
+  });
+  expect(readOptions(["open", "--print-link"])).toEqual({
+    command: "open",
+    ...options,
+    open: false,
+    printLink: true,
   });
   for (const args of [
     ["open", "now"],
     ["open", "--days", "3"],
+    ["--print-link"],
   ])
     expect(() => readOptions(args)).toThrow();
 });

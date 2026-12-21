@@ -428,6 +428,31 @@ describe("other pages", () => {
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
   });
 
+  test("Secret Shield folds name-only guesses away, but never a known key", async () => {
+    answers["/api/secrets"] = [
+      secret({ type: "openai-key", preview: "sk-p••••••••Kq" }),
+      secret({ id: "b".repeat(64), type: "secret", preview: "••••••••" }),
+      secret({ id: "c".repeat(64), type: "secret", preview: "a7Kq••••••••Yp" }),
+    ];
+    navigate("/shield");
+    show(<App />);
+    await screen.findByText(/1 needs attention · 2 found by name only$/);
+    expect(
+      screen.getByRole("link", { name: /Secret Shield/ }).textContent,
+    ).toMatch(/1\s*need attention$/);
+    const attention = within(
+      screen.getByRole("region", { name: /Need attention/ }),
+    );
+    expect(attention.getByText("OpenAI key")).toBeTruthy();
+    expect(attention.queryByText("Password or token")).toBeNull();
+    const maybe = screen.getByRole("button", {
+      name: /Maybe: found by name only 2/,
+    });
+    expect(maybe.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(maybe);
+    expect(screen.getAllByText("Password or token")).toHaveLength(2);
+  });
+
   test("Plan and limits shows what was learned and what is missing", async () => {
     navigate("/limits");
     show(<App />);
@@ -444,6 +469,21 @@ describe("other pages", () => {
       /Reached their limit: Jan 13, .*: ≈ \$41\.00, limit reached\. The usual limit is ≈ \$40\.00\./,
     );
     expect(screen.getByText(/does not publish them as numbers/)).toBeTruthy();
+  });
+
+  test("Plan and limits names a chosen project on the one line that follows it", async () => {
+    navigate("/limits");
+    show(<App />);
+    const line = await screen.findByText(/value at API prices/, {
+      selector: "p.multiple",
+    });
+    expect(line.textContent).toContain("last 30 days ?");
+    fireEvent.change(screen.getByRole("combobox", { name: "Project" }), {
+      target: { value: "0" },
+    });
+    expect(line.textContent).toContain("last 30 days, docs-site only ?");
+    fireEvent.click(screen.getByRole("button", { name: "Hide names" }));
+    expect(line.textContent).not.toContain("docs-site");
   });
 
   test("changing the plan takes Change, a choice and Save, and sends the CSRF token", async () => {

@@ -200,10 +200,10 @@ const BEARER = new RegExp(
 );
 /** "curl -u name:password" */
 const LOGIN =
-  /(\b(?:curl|wget|http)\s[^\r\n]{0,300}?(?<=\s)(?:-u|--user|--password)[ =]{0,3}["'`]?[^\s:"'`]{0,100}:)(?!\/\/)([^\s"'`]{4,256})/g;
+  /((?:\b|(?<=\\[nrt]))(?:curl|wget|http)\s[^\r\n]{0,300}?(?<=\s)(?:-u|--user|--password)[ =]{0,3}["'`]?[^\s:"'`]{0,100}:)(?!\/\/)([^\s"'`]{4,256})/g;
 /** "mysql -ppassword" and "sshpass -p password" */
 const DATABASE_LOGIN =
-  /(\b(?:mysql\w{0,10}|mariadb)\s[^\r\n]{0,300}?(?<=\s)-p["'`]?|\bsshpass\s{1,4}-p\s{0,4}["'`]?)([^\s"'`]{4,256})/g;
+  /((?:\b|(?<=\\[nrt]))(?:mysql\w{0,10}|mariadb)\s[^\r\n]{0,300}?(?<=\s)-p["'`]?|(?:\b|(?<=\\[nrt]))sshpass\s{1,4}-p\s{0,4}["'`]?)([^\s"'`]{4,256})/g;
 /** The session cookies of some website. */
 const COOKIE =
   /(\bcookie["'`\\]{0,4}\s{0,4}:\s{0,4}["'`\\]{0,4})([\w.-]{1,100}=[^\r\n"'`\\]{8,4096})/gi;
@@ -377,7 +377,7 @@ function hideInPlain(
         : start + hide("auth-header", value),
     )
     .replace(DATABASE_LOGIN, (match, start: string, value: string) =>
-      isPlaceholder(value) ? match : start + hide("secret", value),
+      isPlaceholder(value) ? match : start + hide("connection-password", value),
     )
     .replace(COOKIE, (match, start: string, value: string) =>
       value.split(/;\s*/).some((one) => looksRandom(one.replace(/^[^=]*=/, "")))

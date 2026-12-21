@@ -12,6 +12,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { limitRow } from "@tracedeck/core/fixtures";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { HELP } from "./args.js";
 import { progressLine, run } from "./run.js";
@@ -122,6 +123,8 @@ describe("commands", () => {
       expect(text).toMatchObject({ code: 0, err: "" });
       expect(text.out).toContain("This PC's Claude Code usage only");
       expect(text.out).toContain("$1.00");
+      expect(text.out).toContain("Value at API prices");
+      expect(text.out).not.toContain("Value = ");
       const json = JSON.parse((await cli(command, "--json")).out) as {
         coverage: string;
       };
@@ -138,6 +141,18 @@ describe("commands", () => {
       expect(out).not.toMatch(/NaN|undefined|null/);
     },
   );
+
+  test("summary names the limits in words, not as logged", async () => {
+    const limits = [
+      limitRow("l", NOW - HOUR, "five_hour", NOW + HOUR),
+      limitRow("w", NOW - HOUR, "seven_day_opus", NOW + 99 * HOUR),
+    ].map((row) => `${JSON.stringify(row)}\n`);
+    await write(log, prompt("a") + reply("b") + limits.join(""));
+    const { out } = await cli("summary");
+    expect(out).toMatch(/ 5-hour /);
+    expect(out).toMatch(/ weekly opus /);
+    expect(out).not.toMatch(/five_hour|seven_day/);
+  });
 
   test("filters by days and project", async () => {
     await write(log, reply("a") + reply("b", NOW - 50 * HOUR));
@@ -171,11 +186,20 @@ describe("commands", () => {
       ["--days", "3"],
       ["--port", "80"],
       ["--port", "x"],
+      ["--port", "-1"],
+      ["--extra"],
+      ["--json=yes"],
+      ["summary", "--print-link"],
     ]) {
       const { code, out, err } = await cli(...args);
       expect({ code, out }).toEqual({ code: 2, out: "" });
       expect(err).toContain("tracedeck --help");
     }
+    expect((await cli("--extra")).err).toMatch(/^Unknown option --extra\.\n/);
+    expect((await cli("--port", "-1")).err).toMatch(
+      /^--port needs a value, as in --port <value>\.\n/,
+    );
+    expect((await cli("--json=yes")).err).toMatch(/^--json takes no value\.\n/);
     expect(await cli("summary")).toMatchObject({ code: 1, out: "" });
   });
 });
@@ -245,6 +269,7 @@ describe("unusual folders", () => {
     expect(code).toBe(1);
     expect(out + err).toMatch(/no .*logs/i);
     expect(await readdir(home)).not.toContain(".claude");
+    expect(await readdir(home)).not.toContain(".tracedeck");
   });
 
   test("spaces and letters of any language work in paths", async () => {

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { HOUR, MONDAY, OVERNIGHT } from "@tracedeck/core/fixtures";
 import { LogStore } from "@tracedeck/server";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { duration } from "./format.js";
 import { run } from "./run.js";
 import { savedStatusPath, statusLine } from "./statusline.js";
 
@@ -73,4 +74,13 @@ test("the status line shows the same active time", async () => {
   expect(statusLine(input(OVERNIGHT.id), saved, Date.now() + 11 * 60_000)).toBe(
     "TraceDeck",
   );
+});
+
+test("a short time reads as in the dashboard", () => {
+  expect([0, 59_999, 60_000, 3_660_000].map(duration)).toEqual([
+    "<1m",
+    "<1m",
+    "1m",
+    "1h 1m",
+  ]);
 });

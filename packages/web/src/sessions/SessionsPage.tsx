@@ -103,7 +103,7 @@ function Row({ session, range }: SessionProps) {
       <td className={errors.length > 0 ? "number danger" : "number"}>
         {count(errors.length)}
       </td>
-      <td className="number">{sessionValue(session)}</td>
+      <td className="number value">{sessionValue(session)}</td>
       <td>
         <Status {...session} />
       </td>
@@ -160,7 +160,7 @@ function TableHead({ sort, setSort }: SortProps) {
                   {isActive && (sort.descending ? "↓" : "↑")}
                 </span>
               </button>
-              {name === "Duration" && <Help text={ACTIVE_TIME} />}
+              {name === "Active" && <Help text={ACTIVE_TIME} />}
               {name === "Value" && <Help text={API_PRICES} />}
             </th>
           );
