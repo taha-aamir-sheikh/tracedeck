@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { SECRETS } from "./fixtures.js";
+import { budget, SECRETS } from "./fixtures.js";
 import { titleOf } from "./title.js";
 
 test.each([
@@ -39,5 +39,5 @@ test("secrets stay hidden and a very long prompt is fast", () => {
   const started = performance.now();
   titleOf("a/b.c".repeat(100_000));
   titleOf("C:\\a b".repeat(100_000));
-  expect(performance.now() - started).toBeLessThan(2000);
+  expect(performance.now() - started).toBeLessThan(budget(2000));
 });

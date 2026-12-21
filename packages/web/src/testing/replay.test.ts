@@ -9,6 +9,7 @@ import {
   toLog,
   toolRow,
   type Row,
+  budget,
 } from "@tracedeck/core/fixtures";
 import { describe, expect, test } from "vitest";
 import { setUpDashboard } from "./browser.js";
@@ -216,8 +217,8 @@ describe("replay in a real browser", () => {
     console.info(
       `${LONG_STEPS} steps: opened in ${Math.round(openMs)} ms, next step in ${Math.round(stepMs)} ms`,
     );
-    expect(openMs).toBeLessThan(4000);
-    expect(stepMs).toBeLessThan(150);
+    expect(openMs).toBeLessThan(budget(4000));
+    expect(stepMs).toBeLessThan(budget(150));
     await inspected(41);
 
     await page.locator(".step-list").evaluate((list) => {

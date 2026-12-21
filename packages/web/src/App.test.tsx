@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { budget } from "@tracedeck/core/fixtures";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App.js";
 import { HIDE_NAMES_HELP } from "./names.js";
@@ -313,7 +314,7 @@ describe("SessionsPage", () => {
     fireEvent.click(button("Title"));
     const ms = (performance.now() - started) / 2;
     console.info(`Sorted 2,000 sessions in ${Math.round(ms)} ms`);
-    expect(ms).toBeLessThan(1000);
+    expect(ms).toBeLessThan(budget(1000));
     expect(titles()[0]).toContain("Title 1999");
     expect(screen.getByText("1–50 of 2,000")).toBeTruthy();
   });

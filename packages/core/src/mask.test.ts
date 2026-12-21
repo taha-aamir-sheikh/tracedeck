@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { budget } from "./fixtures.js";
 import { maskNames } from "./mask.js";
 
 const { project, text } = maskNames([
@@ -86,7 +87,7 @@ test("stays fast on long text", () => {
   const started = performance.now();
   for (const piece of ["/", "a/", "\\", "/home/robin ", "robi", "x:", "-"])
     text(piece.repeat(20_000 / piece.length), "storefront");
-  expect(performance.now() - started).toBeLessThan(1000);
+  expect(performance.now() - started).toBeLessThan(budget(1000));
 });
 
 test("hides all text of a project it does not know yet", () => {

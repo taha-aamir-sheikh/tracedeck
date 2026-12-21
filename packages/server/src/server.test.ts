@@ -11,6 +11,7 @@ import {
   toLog,
   toolRow,
   type Row,
+  budget,
 } from "@tracedeck/core/fixtures";
 import { describe, expect, test } from "vitest";
 import type { SessionReplay } from "./api.js";
@@ -445,7 +446,7 @@ describe("what it sends", () => {
     expect(steps[1]?.output?.hiddenLines).toBe(300_000 - 24);
     expect(steps[2]?.diff).toMatchObject({ added: 300_000 });
     expect(body.length).toBeLessThan(50_000);
-  }, 20_000); // It reads 24 MB of text, which is slow on CI.
+  });
 
   test("bad and unknown API requests get 400 and 404", async () => {
     const { get } = await start();
@@ -471,7 +472,7 @@ describe("live updates", () => {
         await appendFile(harness.log, `${promptAt("p1", "first task")}\n`);
       },
     );
-    expect(performance.now() - appendedAt).toBeLessThan(2000);
+    expect(performance.now() - appendedAt).toBeLessThan(budget(2000));
     expect(received).toMatch(/event: changed\ndata: \{"at":"[^"]+"\}\n\n/);
     const { body } = await harness.get("/api/sessions");
     expect(body).toContain('"id":"session-1"');
