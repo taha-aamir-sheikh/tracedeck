@@ -64,16 +64,13 @@ const isGone = (file: string) =>
 
 /** Who may open a file, by the fixed ids of Windows, which are the same in every language. */
 function readersOf(file: string): string[] {
+  // .NET instead of Get-Acl, whose module may not load on build machines. Errors end the script.
   const script =
-    "(Get-Acl -LiteralPath $env:LINK_FILE).Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }; [Security.Principal.WindowsIdentity]::GetCurrent().User.Value";
+    "$ErrorActionPreference = 'Stop'; [IO.File]::GetAccessControl($env:LINK_FILE).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value }; [Security.Principal.WindowsIdentity]::GetCurrent().User.Value";
   return execFileSync(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-Command", script],
-    {
-      encoding: "utf8",
-      // A module path of PowerShell 7, as on GitHub's runners, hides Get-Acl from Windows PowerShell.
-      env: { ...process.env, PSModulePath: "", LINK_FILE: file },
-    },
+    { encoding: "utf8", env: { ...process.env, LINK_FILE: file } },
   )
     .trim()
     .split(/\s+/);
