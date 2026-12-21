@@ -1,0 +1,51 @@
+name: Demo site
+
+# Builds the static demo from made-up data and puts it on the gh-pages branch, which
+# GitHub Pages serves once it is turned on. See docs/RELEASING.md.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm demo:build
+      - name: Add the demo to the gh-pages branch
+        env:
+          TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          remote="https://x-access-token:${TOKEN}@github.com/${REPOSITORY}.git"
+          if ! git clone --quiet --depth 1 --branch gh-pages "$remote" site; then
+            git init --quiet --initial-branch gh-pages site
+          fi
+          find site -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R demo-dist/. site/
+          touch site/.nojekyll
+          cd site
+          git add --all
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "Demo from ${GITHUB_SHA}"
+          git push --quiet "$remote" gh-pages

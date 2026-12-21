@@ -9,7 +9,10 @@ const { version } = JSON.parse(
 export default defineConfig({
   root: import.meta.dirname,
   plugins: [react()],
-  define: { "import.meta.env.VERSION": JSON.stringify(version) },
+  define: {
+    "import.meta.env.VERSION": JSON.stringify(version),
+    "import.meta.env.DEMO": "false",
+  },
   build: {
     outDir: "../server/dist/web",
     emptyOutDir: true,

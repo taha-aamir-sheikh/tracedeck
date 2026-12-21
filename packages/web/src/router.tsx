@@ -2,10 +2,14 @@ import type { MouseEvent, ReactNode } from "react";
 import { useSyncExternalStore } from "react";
 
 const CHANGED = "tracedeck:navigate";
+/** Empty, except in the demo, which GitHub Pages serves from a folder such as /tracedeck. */
+export const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+const currentPath = (): string => location.pathname.slice(BASE.length) || "/";
 
 export function navigate(path: string): void {
-  if (path === location.pathname) return;
-  history.pushState(null, "", path);
+  if (path === currentPath()) return;
+  history.pushState(null, "", BASE + path);
   dispatchEvent(new Event(CHANGED));
 }
 
@@ -19,7 +23,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 export const usePath = (): string =>
-  useSyncExternalStore(subscribe, () => location.pathname);
+  useSyncExternalStore(subscribe, currentPath);
 
 export const sessionPath = (id: string): string =>
   `/sessions/${encodeURIComponent(id)}`;
@@ -51,7 +55,7 @@ export function Link({
   };
   return (
     <a
-      href={to}
+      href={BASE + to}
       className={className}
       aria-current={current ? "page" : undefined}
       onClick={follow}

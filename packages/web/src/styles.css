@@ -1361,10 +1361,15 @@ button.primary:disabled {
   color: var(--muted);
 }
 
-.stopped-banner {
+.stopped-banner,
+.demo-banner {
   border: 1px solid var(--warning);
   border-radius: 6px;
   padding: 8px 12px;
+}
+
+.demo-banner {
+  border-color: var(--accent);
 }
 
 .stopped-banner strong {
