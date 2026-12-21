@@ -76,6 +76,12 @@ tracedeck export --format csv --days 30 --hide-names --out sessions.csv
 - **Limits are learned, not official.** Anthropic does not publish limits as numbers, and they also count Claude on the web and your other devices. TraceDeck learns your usual limit from the times you reached it. Ultra limits vary by account ([Claude Monitor](https://claude-monitor.com/claude-ultra-plan-usage-limits), [Let's Data Science](https://letsdatascience.com/news/anthropic-removes-five-hour-claude-limit-for-verified-ultra-56c3c5dc)). Your exact usage is in Claude's Settings > Usage.
 - **Active time** leaves out breaks of more than 5 minutes and counts sub-agents that work at the same time once.
 
+## Limits
+
+- **Estimates, not a bill.** Every dollar figure is what the tokens would cost at API prices. It is not what you pay.
+- **This PC's Claude Code logs only.** Claude on the web, your phone and other computers are not counted. Two Claude accounts used on one PC are mixed into one set of numbers.
+- **Secret Shield finds common formats.** It can miss a secret in an unusual format, and it can show false alarms. Values found only by a name such as `DB_PASSWORD` are listed apart, under "Maybe".
+
 ## FAQ
 
 **Does it work without a subscription?** Yes. With an API key, the value becomes an estimated cost, and the 5-hour window does not apply.
