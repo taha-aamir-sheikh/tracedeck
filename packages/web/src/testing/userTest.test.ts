@@ -83,7 +83,7 @@ describe("fixes from the user test, in a real browser", () => {
       .getByRole("heading", { level: 1, name: OVERNIGHT.title })
       .waitFor();
     const facts = await page.locator(".replay-header .facts").innerText();
-    expect(facts).toMatch(/Duration[\s\S]*?\n33m\s*13m in the last 30 days\n/);
+    expect(facts).toMatch(/Active[\s\S]*?\n33m\s*13m in the last 30 days\n/);
     expect(await page.locator(".scrubber-end").innerText()).toContain(
       "33:00 active",
     );

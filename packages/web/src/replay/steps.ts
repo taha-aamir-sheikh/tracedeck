@@ -124,7 +124,7 @@ export function sessionFacts(replay: SessionReplay, names: Names) {
   return [
     ["Project", names.project(replay.project)],
     ["Started", dateTime(replay.startedAt)],
-    ["Duration", duration(replay.activeMs)],
+    ["Active", duration(replay.activeMs)],
     [
       replay.models.length > 1 ? "Models" : "Model",
       replay.models.join(", ") || "None",

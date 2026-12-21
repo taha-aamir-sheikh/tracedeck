@@ -121,7 +121,7 @@ function RunningSessions({ project }: RunningPanelProps) {
           <th>Current task</th>
           <th>Context</th>
           <th>Activity</th>
-          <th className="number">Duration</th>
+          <th className="number">Active</th>
           <th>
             <span className="sr-only">Action</span>
           </th>

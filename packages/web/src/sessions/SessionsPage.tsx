@@ -160,7 +160,7 @@ function TableHead({ sort, setSort }: SortProps) {
                   {isActive && (sort.descending ? "↓" : "↑")}
                 </span>
               </button>
-              {name === "Duration" && <Help text={ACTIVE_TIME} />}
+              {name === "Active" && <Help text={ACTIVE_TIME} />}
               {name === "Value" && <Help text={API_PRICES} />}
             </th>
           );

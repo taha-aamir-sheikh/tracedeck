@@ -27,7 +27,10 @@ const section = (title: string, lines: readonly string[]): string[] => [
 const indent = (lines: readonly string[]): string[] =>
   lines.map((line) => `  ${line}`);
 
-function projectLines(projects: readonly ProjectUse[]): string[] {
+function projectLines(
+  projects: readonly ProjectUse[],
+  value: string,
+): string[] {
   const rows = projects
     .slice(0, TOP_PROJECTS)
     .map(({ project, sessions, usage }) => [
@@ -36,7 +39,7 @@ function projectLines(projects: readonly ProjectUse[]): string[] {
       compact(usage.tokens.output),
       usd(usage.valueUsd),
     ]);
-  return table([["Project", "Sessions", "Output", "Value"], ...rows]);
+  return table([["Project", "Sessions", "Output", value], ...rows]);
 }
 
 function weekLine({ thisWeekUsd, averageByNowUsd, pace }: WeeklyPace): string {
@@ -58,6 +61,7 @@ const limitName = (type: string): string => {
 function limitLines(
   events: readonly LimitReached[],
   time: (at: string) => string,
+  value: string,
 ): string[] {
   if (events.length === 0) return indent(["None"]);
   const rows = events
@@ -74,7 +78,7 @@ function limitLines(
           `Last ${RECENT_LIMITS} of ${events.length}. Use --json to see all.`,
         ])
       : [];
-  return [...table([["When", "Limit", "Output", "Value"], ...rows]), ...more];
+  return [...table([["When", "Limit", "Output", value], ...rows]), ...more];
 }
 
 function heatmap(hours: readonly (readonly number[])[]): string[] {
@@ -124,7 +128,7 @@ export function summaryReport(input: ReportInput): Report {
         ]),
       ),
       ...indent(valueNotes(totals.usage)),
-      ...section("Top projects", projectLines(data.projects)),
+      ...section("Top projects", projectLines(data.projects, valueLabel(plan))),
       ...section(
         "Now",
         indent([
@@ -136,7 +140,7 @@ export function summaryReport(input: ReportInput): Report {
       ),
       ...section(
         "Limits reached (all projects, usage up to that moment)",
-        limitLines(data.limits, time),
+        limitLines(data.limits, time, valueLabel(plan)),
       ),
       ...section(
         "Prompts by weekday and hour",

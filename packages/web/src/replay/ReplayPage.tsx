@@ -95,12 +95,12 @@ function Header({ replay, select, period }: HeaderProps) {
           <div key={name}>
             <dt>
               {name}
-              {name === "Duration" && <Help text={ACTIVE_TIME} />}
+              {name === "Active" && <Help text={ACTIVE_TIME} />}
               {name === "Value" && <Help text={API_PRICES} />}
             </dt>
             <dd>
               {value}
-              {name === "Duration" && part !== null && <small>{part}</small>}
+              {name === "Active" && part !== null && <small>{part}</small>}
             </dd>
           </div>
         ))}

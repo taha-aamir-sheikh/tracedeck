@@ -123,6 +123,8 @@ describe("commands", () => {
       expect(text).toMatchObject({ code: 0, err: "" });
       expect(text.out).toContain("This PC's Claude Code usage only");
       expect(text.out).toContain("$1.00");
+      expect(text.out).toContain("Value at API prices");
+      expect(text.out).not.toContain("Value = ");
       const json = JSON.parse((await cli(command, "--json")).out) as {
         coverage: string;
       };
