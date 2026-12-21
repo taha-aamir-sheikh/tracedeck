@@ -57,7 +57,7 @@ tracedeck export --format csv --days 30 --hide-names --out sessions.csv
 
 `tracedeck summary`, `tracedeck sessions` and `tracedeck windows` print reports. Add `--days <n>`, `--project <name>` or `--json`.
 
-**Hide names.** One button (or `h`) replaces session titles, project names, your user name and the folders around your projects, so you can share a screenshot. Check the picture before you share it: paths inside a project stay visible.
+**Hide names.** One button (or `h`) hides project names, folders, your user name and session titles, so you can share a screenshot. Prompts and code inside a replay stay visible, and so do paths inside a project. Check the picture before you share it.
 
 ## Privacy and security
 

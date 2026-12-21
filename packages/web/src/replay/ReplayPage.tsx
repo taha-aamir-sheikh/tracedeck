@@ -258,13 +258,23 @@ interface ViewProps extends RestProps {
 
 function ReplayView({ replay, rest, period }: ViewProps) {
   const state = useReplay(replay.steps);
+  const { hidden } = useNames();
   return (
     <>
       <Header replay={replay} select={state.select} period={period} />
       {replay.steps.length === 0 ? (
         <Empty>This session has no steps to replay.</Empty>
       ) : (
-        <Steps replay={replay} state={state} rest={rest} />
+        <>
+          {/* Masking covers names only, not what was typed or written. */}
+          {hidden && (
+            <p className="note">
+              Prompts and code stay visible. Check before you share a
+              screenshot.
+            </p>
+          )}
+          <Steps replay={replay} state={state} rest={rest} />
+        </>
       )}
     </>
   );

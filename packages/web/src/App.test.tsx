@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App.js";
+import { HIDE_NAMES_HELP } from "./names.js";
 import { navigate } from "./router.js";
 import {
   config,
@@ -204,7 +205,34 @@ describe("app", () => {
       /Publish …\/Project A\/build.sh, not Project BPage/,
     );
     check();
+    const warning =
+      "Prompts and code stay visible. Check before you share a screenshot.";
+    expect(screen.getByText(warning)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Hide names",
+        description: HIDE_NAMES_HELP,
+      }),
+    );
+    expect(screen.queryByText(warning)).toBeNull();
+    fireEvent.keyDown(document.body, { key: "h" });
     expect(localStorage.getItem("tracedeck:hide-names")).toBe("1");
+  });
+
+  test("every Overview section with a dollar amount says it is at API prices", async () => {
+    show(<App />);
+    await screen.findByText(/On pace to hit your limit/);
+    await screen.findByText(/since Monday/);
+    await screen.findByRole("cell", { name: "storefront" });
+    const sections = [...document.querySelectorAll("main section")].filter(
+      ({ textContent }) => textContent.includes("$"),
+    );
+    expect(sections.length).toBeGreaterThanOrEqual(4);
+    for (const section of sections)
+      expect(
+        section.textContent,
+        section.querySelector("h2")?.textContent,
+      ).toContain("API prices");
   });
 
   test("the filters and the search change what is loaded", async () => {
