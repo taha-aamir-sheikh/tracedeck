@@ -13,6 +13,7 @@ import {
 import { planLimits } from "./planLimits.js";
 import { reportQuery, type ReportFilter } from "./reportQuery.js";
 import { buildSessions } from "./sessions.js";
+import { summaryData } from "./summaryData.js";
 
 const DAY = 24 * HOUR;
 const NOW = MONDAY + 2 * HOUR;
@@ -61,6 +62,24 @@ describe("learned limits", () => {
     });
     const even = planLimits(await queryOf([...rows, ...limited(1, 50)]));
     expect(even.fiveHour).toMatchObject({ usualUsd: 45, hits: 4 });
+  });
+
+  test("the overview and the plan page learn the same limit, whatever the filter", async () => {
+    const rows = [
+      ...limited(4, 30),
+      ...limited(3, 100),
+      ...limited(2, 40),
+      spend("now", NOW - HOUR, 10),
+    ];
+    for (const filter of [{}, { days: 1, matchesProject: () => false }]) {
+      const query = await queryOf(rows, filter);
+      const { fiveHour, openWindow } = planLimits(query);
+      const forecast = summaryData(query).fiveHourWindow?.forecast;
+      expect(forecast?.usualLimitUsd).toBe(fiveHour.usualUsd);
+      expect(forecast?.hits).toBe(fiveHour.hits);
+      expect(forecast?.usage.valueUsd).toBe(openWindow?.usedUsd);
+      expect(fiveHour.usualUsd).toBe(40);
+    }
   });
 
   test("without hits there is not enough data", async () => {

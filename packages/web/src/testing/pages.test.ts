@@ -47,7 +47,28 @@ async function downloadBy(button: string): Promise<[string, string]> {
   ];
 }
 
+/** The dollars and the hit count of a learned limit, as a page shows them. */
+const limitShown = async (label: string): Promise<[string, string]> => {
+  const text = await dashboard.page
+    .locator("dl > div", { hasText: label })
+    .first()
+    .innerText();
+  return [
+    /\$[\d.,]+/.exec(text)?.[0] ?? "",
+    /(\d+) hits?/.exec(text)?.[1] ?? "",
+  ];
+};
+
 describe("the new pages in a real browser", () => {
+  test("the overview and the plan page show the same learned limit", async () => {
+    const { open } = dashboard;
+    await open("/", "Overview");
+    const onOverview = await limitShown("Usual limit");
+    await open("/limits", "Plan and limits");
+    expect(onOverview[0]).not.toBe("");
+    expect(await limitShown("Usual 5-hour limit")).toEqual(onOverview);
+  });
+
   test("a plan change updates the value multiples on every page at once", async () => {
     const { page } = dashboard;
     const shown = page.locator("p.multiple");
