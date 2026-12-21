@@ -1,8 +1,8 @@
 import type { SummaryData } from "@tracedeck/core";
 import type { Loadable } from "../api.js";
 import { WeekBars } from "../charts/WeekBars.js";
-import { times, usd } from "../format.js";
-import { Empty, Loaded, Section } from "../ui.js";
+import { API_PRICES, times, usd } from "../format.js";
+import { Empty, Help, Loaded, Section } from "../ui.js";
 
 function Week({ week }: Pick<SummaryData, "week">) {
   const { thisWeekUsd, averageDayUsd, daysUsd, today } = week;
@@ -12,7 +12,8 @@ function Week({ week }: Pick<SummaryData, "week">) {
     <>
       <WeekBars values={daysUsd} today={today} average={averageDayUsd} />
       <p className="note">
-        {usd(thisWeekUsd)} since Monday.{" "}
+        {usd(thisWeekUsd)} since Monday at API prices <Help text={API_PRICES} />
+        .{" "}
         {averageDayUsd === null
           ? "The usual pace shows after one full week."
           : `Dashed line: a usual day, ${usd(averageDayUsd)}.`}
