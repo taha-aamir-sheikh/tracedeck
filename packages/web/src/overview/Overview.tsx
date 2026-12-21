@@ -1,6 +1,8 @@
 import type { SummaryData } from "@tracedeck/core";
 import type { SessionList } from "@tracedeck/server";
 import { apiPath, useApi, type Filter, type Loadable } from "../api.js";
+import type { Settings } from "../config.js";
+import { PlanChoice } from "../limits/LimitsPage.js";
 import { clock, clockWithSeconds, percent } from "../format.js";
 import { useLive } from "../live.js";
 import { ProjectsPanel } from "./ProjectsPanel.js";
@@ -28,16 +30,27 @@ function StatusLine({ summary }: { readonly summary: SummaryData }) {
 interface OverviewProps {
   readonly filter: Filter;
   readonly summary: Loadable<SummaryData>;
+  readonly settings: Settings;
 }
 
-export function Overview({ filter, summary }: OverviewProps) {
+export function Overview({ filter, summary, settings }: OverviewProps) {
   const sessions = useApi<SessionList>(apiPath("sessions", filter));
+  const { config, save } = settings;
   return (
     <>
       <div className="title-row">
         <h1>Overview</h1>
         {summary.data && <StatusLine summary={summary.data} />}
       </div>
+      {config?.plan === null && (
+        <section className="panel first-run" aria-label="Your plan">
+          <PlanChoice config={config} save={save} />
+          <p className="note">
+            Claude Code does not log your plan, so TraceDeck asks once. You can
+            change it later under Plan and limits.
+          </p>
+        </section>
+      )}
       <div className="panel hero">
         <WindowPanel state={summary} />
         <ValuePanel state={summary} range={filter.range} />

@@ -45,7 +45,10 @@ interface PageProps {
 
 function Page(props: PageProps) {
   const { path, filter, search, clearSearch, summary } = props;
-  if (path === "/") return <Overview filter={filter} summary={summary} />;
+  if (path === "/")
+    return (
+      <Overview filter={filter} summary={summary} settings={props.settings} />
+    );
   if (path === "/sessions")
     return (
       <SessionsPage filter={filter} search={search} clearSearch={clearSearch} />

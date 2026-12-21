@@ -112,11 +112,20 @@ describe("dashboard in a real browser", () => {
     for (const [path, heading] of PAGES) {
       await open(path, path === REPLAY[0] ? /^Session \d+$/ : heading);
       const html = (await page.content()).toLowerCase();
-      for (const name of DEMO_NAMES) expect(html, path).not.toContain(name);
+      const title = (await page.title()).toLowerCase();
+      for (const name of DEMO_NAMES) {
+        expect(html, path).not.toContain(name);
+        expect(title, path).not.toContain(name);
+      }
       expect(html, path).not.toContain("payments api");
     }
     await open("/sessions", "Sessions");
-    expect(await page.locator("main").innerText()).toContain("Project A");
+    const list = await page.locator("main").innerText();
+    expect(list).toContain("Project A");
+    expect(list).toMatch(/Session \d+/);
+    // Session titles come from prompts, so they stand for real work.
+    for (const title of ["Make the image gallery", "Explain how refunds"])
+      expect(list).not.toContain(title);
   });
 
   test("a session row opens its page, and back returns to the list", async () => {

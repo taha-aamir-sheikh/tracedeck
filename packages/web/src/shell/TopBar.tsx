@@ -146,12 +146,16 @@ export function TopBar(props: TopBarProps) {
       >
         Hide names
       </button>
-      {plan !== null && (
-        <span className="chip">
-          <span className="sr-only">Plan: </span>
-          {plan}
-        </span>
-      )}
+      <Link to="/limits" className="chip">
+        {plan === null ? (
+          "Choose plan"
+        ) : (
+          <>
+            <span className="sr-only">Plan: </span>
+            {plan}
+          </>
+        )}
+      </Link>
     </header>
   );
 }

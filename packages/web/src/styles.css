@@ -1308,6 +1308,59 @@ p.danger {
   color: var(--danger);
 }
 
+.first-run {
+  border-color: var(--accent);
+  padding: 16px;
+}
+
+.first-run .note {
+  margin: 0;
+}
+
+.plan-line {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 12px;
+}
+
+.plan-question {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.plan-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0a0b0e;
+  font-weight: 600;
+}
+
+button.primary:enabled:hover {
+  border-color: var(--text);
+}
+
+button.primary:disabled {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.mismatch {
+  border-left: 2px solid var(--warning);
+  margin: 0 0 12px;
+  padding-left: 10px;
+}
+
 .plans {
   border: 0;
   display: grid;

@@ -10,7 +10,7 @@ A local-first, read-only dashboard for your Claude Code sessions: usage, 5-hour 
 
 TraceDeck runs 100% locally, only reads your Claude Code data, and sends nothing anywhere.
 
-Its own settings and cache stay in `~/.tracedeck`. The cache holds totals, times, file paths and, for each secret found, a masked preview with a short fingerprint. It holds no prompt text, code or full secrets. The only file a page can change is `~/.tracedeck/config.json`, which holds your plan and alerts.
+Its own settings and cache stay in `~/.tracedeck`. The cache holds totals, times, file paths and, for each secret found, a masked preview with a short fingerprint. It holds no prompt text, code or full secrets. A page can change only two files: `~/.tracedeck/config.json`, which holds your plan and alerts, and `~/.tracedeck/dismissed.json`, which holds a random salt and salted hashes of the secrets you dismissed, never the secrets or any part of them.
 
 The live page is served on `127.0.0.1` only and needs a random token that changes on every start. Anything that looks like a password, key or token in your logs is replaced with `[hidden:<type>]` before it is shown. This catches common formats, not every possible secret. [The threat model](docs/THREAT_MODEL.md) describes the defenses and what remains.
 
@@ -36,7 +36,9 @@ Open a session to replay it step by step: prompts, edits as diffs, commands with
 
 ### Plan and limits
 
-Choose your plan there to compare the value of your usage with its price. TraceDeck learns your usual 5-hour and weekly limits from the times you reached them, and can warn you before the next one. Anthropic does not publish limits as numbers and they also count Claude on the web and other devices, so these are estimates. The exact usage is in Claude's Settings > Usage.
+Choose your plan there to compare the value of your usage with its price. TraceDeck never reads Claude Code's credentials to guess it. TraceDeck learns your usual 5-hour and weekly limits from the times you reached them, and can warn you before the next one. Anthropic does not publish limits as numbers and they also count Claude on the web and other devices, so these are estimates. The exact usage is in Claude's Settings > Usage.
+
+Ultra limits vary by account ([Claude Monitor](https://claude-monitor.com/claude-ultra-plan-usage-limits), [Let's Data Science](https://letsdatascience.com/news/anthropic-removes-five-hour-claude-limit-for-verified-ultra-56c3c5dc)).
 
 ![Plan and limits with made-up data](docs/screenshots/limits-1440.png)
 

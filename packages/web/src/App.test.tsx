@@ -389,13 +389,19 @@ describe("other pages", () => {
     expect(screen.getByText(/does not publish them as numbers/)).toBeTruthy();
   });
 
-  test("choosing a plan saves the whole config with the CSRF token", async () => {
+  test("changing the plan takes Change, a choice and Save, and sends the CSRF token", async () => {
     navigate("/limits");
     show(<App />);
-    fireEvent.click(await screen.findByRole("radio", { name: /Max/ }));
-    expect(
-      screen.getByRole<HTMLInputElement>("radio", { name: /Max/ }).checked,
-    ).toBe(true);
+    await screen.findByText("Pro");
+    expect(screen.queryByRole("radio")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    const save = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Save",
+    });
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /Max/ }));
+    expect(sent).toEqual([]);
+    fireEvent.click(save);
     const { plan, alerts } = config({ plan: "max" });
     await waitFor(() => {
       expect(sent).toEqual([
@@ -412,11 +418,37 @@ describe("other pages", () => {
     putStatus = 500;
     navigate("/limits");
     show(<App />);
-    fireEvent.click(await screen.findByRole("radio", { name: /Ultra/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Ultra/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText(/Could not save/);
-    expect(
-      screen.getByRole<HTMLInputElement>("radio", { name: /Pro/ }).checked,
-    ).toBe(true);
+    expect(screen.getByText("Pro")).toBeTruthy();
+  });
+
+  test("a new config asks once for the plan, on the overview", async () => {
+    answers["/api/config"] = config({ plan: null });
+    answers["/api/summary"] = summary({ plan: null });
+    show(<App />);
+    const card = within(
+      await screen.findByRole("region", { name: "Your plan" }),
+    );
+    expect(card.getByText("Which plan are you on?")).toBeTruthy();
+    const badge = screen.getByRole("link", { name: "Choose plan" });
+    expect(badge.getAttribute("href")).toBe("/limits");
+    fireEvent.click(card.getByRole("radio", { name: /Pro/ }));
+    fireEvent.click(card.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+  });
+
+  test("a calm note, and no change, when the logs show limits but the plan is API", async () => {
+    answers["/api/config"] = config({ plan: "api" });
+    navigate("/limits");
+    show(<App />);
+    await screen.findByText(/which API keys do not have/);
+    expect(screen.getByText("API")).toBeTruthy();
+    expect(sent).toEqual([]);
   });
 
   test("an unknown address leads back to the overview", async () => {

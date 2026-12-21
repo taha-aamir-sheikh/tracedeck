@@ -17,6 +17,18 @@ const follow = async (name: string, heading: string): Promise<void> => {
   await page.getByRole("heading", { level: 1, name: heading }).waitFor();
 };
 
+/** Change, a choice and Save, all by keyboard. */
+async function changePlan(name: string): Promise<void> {
+  const { page } = dashboard;
+  await page.getByRole("button", { name: "Change" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("radio", { name }).focus();
+  await page.keyboard.press("Space");
+  await page.getByRole("button", { name: "Save" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Change" }).waitFor();
+}
+
 const savedConfig = async (): Promise<unknown> =>
   JSON.parse(
     await readFile(join(dashboard.home, ".tracedeck", "config.json"), "utf8"),
@@ -42,11 +54,11 @@ describe("the new pages in a real browser", () => {
     const onMax = multiple(await shown.innerText());
     await follow("Plan and limits", "Plan and limits");
     expect(multiple(await shown.innerText())).toBe(onMax);
-    expect(await page.getByRole("radio", { name: "Max" }).isChecked()).toBe(
-      true,
+    expect(await page.locator(".plan-line").textContent()).toMatch(
+      /^Plan: Max · \$100 a month · Change$/,
     );
 
-    await page.getByRole("radio", { name: "Pro" }).check();
+    await changePlan("Pro");
     await page.locator(".top-bar .chip", { hasText: "pro" }).waitFor();
     const onPro = multiple(await shown.innerText());
     expect(onPro / onMax).toBeCloseTo(5, 0);
@@ -56,8 +68,12 @@ describe("the new pages in a real browser", () => {
     expect(multiple(await shown.innerText())).toBe(onPro);
     expect(await shown.innerText()).toMatch(/your \$20 pro plan/i);
 
-    await follow("Plan and limits", "Plan and limits");
-    await page.getByRole("radio", { name: "Max" }).check();
+    // The badge in the top bar leads to the plan.
+    await page.locator(".top-bar .chip").click();
+    await page
+      .getByRole("heading", { level: 1, name: "Plan and limits" })
+      .waitFor();
+    await changePlan("Max");
     await page.locator(".top-bar .chip", { hasText: "max" }).waitFor();
     expect(multiple(await shown.innerText())).toBe(onMax);
   });
