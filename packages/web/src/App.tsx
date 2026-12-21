@@ -73,9 +73,12 @@ function Page(props: PageProps) {
     );
   const id = /^\/sessions\/([^/]+)$/.exec(path)?.[1];
   return id === undefined ? (
-    <Empty>
-      There is no page here. <Link to="/">Go to the overview</Link>
-    </Empty>
+    <>
+      <h1>Page not found</h1>
+      <Empty>
+        There is no page here. <Link to="/">Go to the overview</Link>
+      </Empty>
+    </>
   ) : (
     <ReplayPage
       key={id}

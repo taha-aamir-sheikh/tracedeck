@@ -230,6 +230,12 @@ export async function startServer(
       send(response, 200, file.type, file.body);
       return;
     }
+    // Any other address gets the page, which says that there is nothing here.
+    const page = webFiles.get("/");
+    if (!path.startsWith("/api/") && page) {
+      send(response, 404, page.type, page.body);
+      return;
+    }
     const gone = new AbortController();
     response.on("close", () => {
       gone.abort();

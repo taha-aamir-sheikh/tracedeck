@@ -78,7 +78,14 @@ export function setUpDashboard(
     });
     page = await context.newPage();
     page.on("console", (message) => {
-      if (message.type() === "error" || message.type() === "warning")
+      // The page for an unknown address comes with a 404 on purpose; its files must not.
+      const isPageNotFound =
+        message.location().url === page.url() &&
+        message.text().includes("status of 404");
+      if (
+        (message.type() === "error" || message.type() === "warning") &&
+        !isPageNotFound
+      )
         problems.push(message.text());
     });
     page.on("pageerror", (error) => problems.push(error.message));

@@ -19,6 +19,7 @@ const PAGES = [
   ["/limits", "Plan and limits"],
   ["/shield", "Secret Shield"],
   [`/sessions/${DEMO_REPLAY_ID}#step-11`, "Refunds over $500"],
+  ["/no-such-page", "Page not found"],
 ] as const;
 const [, , , , REPLAY] = PAGES;
 /** `pnpm screenshots` saves them in the repo. Other runs only check that it works. */

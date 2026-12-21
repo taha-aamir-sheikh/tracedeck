@@ -224,8 +224,13 @@ describe("who may connect", () => {
       "/sessions/a/b",
       "/sessions/..",
       "/other",
-    ])
-      expect((await get(path)).status, path).toBe(404);
+    ]) {
+      const { status, headers, body } = await get(path);
+      expect(status, path).toBe(404);
+      expect(headers["content-type"]).toContain("text/html");
+      expect(body).toContain('<div id="root">');
+    }
+    expect((await get("/api/nope")).body).toBe("Not found");
   });
 
   test("the server listens on 127.0.0.1 only", async () => {
