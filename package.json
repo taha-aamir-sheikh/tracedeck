@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "tsc -b packages/cli && pnpm --filter @tracedeck/web build",
-    "lint": "eslint . && prettier --check .",
+    "lint": "eslint . && prettier --check . && node scripts/check-links.mjs",
     "format": "prettier --write .",
     "test": "vitest run src",
     "verify": "pnpm build && pnpm lint && pnpm test && pnpm audit --prod",
@@ -17,7 +17,7 @@
     "pack:npm": "pnpm build && node scripts/pack.mjs",
     "smoke:npm": "node scripts/smoke-pack.mjs",
     "verify-totals": "pnpm build && node scripts/verify-totals.mjs",
-    "screenshots": "pnpm build && vitest run dashboard review -t \"screenshots|for review\""
+    "screenshots": "pnpm build && vitest run dashboard review demoSite -t \"screenshots|for review|demo runs\""
   },
   "devDependencies": {
     "@types/node": "20.19.43",

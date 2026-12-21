@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { build } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { axeIssues } from "./browser.js";
@@ -16,6 +16,17 @@ const TYPES: Readonly<Record<string, string>> = {
   ".json": "application/json",
   ".svg": "image/svg+xml",
   ".woff2": "font/woff2",
+};
+
+/** `pnpm screenshots` saves pictures of the demo for the README. */
+const SAVES_SCREENSHOTS = process.env["npm_lifecycle_event"] === "screenshots";
+
+const picture = async (page: Page, name: string): Promise<void> => {
+  if (!SAVES_SCREENSHOTS) return;
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: join(WEB, "../../docs/screenshots", `demo-${name}.png`),
+  });
 };
 
 let server: Server;
@@ -87,21 +98,24 @@ test(
     expect(await page.locator(".live").innerText()).toContain("Demo data");
     await page.getByText(/resets \d+:\d\d pm/).waitFor();
     expect(await axeIssues(page)).toEqual([]);
+    await picture(page, "overview");
 
     await page.getByRole("link", { name: "Sessions and replay" }).click();
     await heading("Sessions");
     await page.getByRole("button", { name: "7d" }).click();
-    await page.getByRole("searchbox").fill("refunds");
+    await page.getByRole("searchbox").fill("refunds over");
     await page.keyboard.press("Enter");
     await page.locator("tbody tr").first().click();
     await page.getByRole("heading", { name: /^Step 1 of/ }).waitFor();
     expect(new URL(page.url()).pathname).toMatch(/^\/tracedeck\/sessions\//);
+    await picture(page, "replay");
 
     await page.getByRole("link", { name: "Plan and limits" }).click();
     await heading("Plan and limits");
     await page.getByRole("link", { name: "Secret Shield" }).click();
     await heading("Secret Shield");
     expect(await page.locator("main").innerText()).toMatch(/need attention/);
+    await picture(page, "shield");
 
     expect(problems).toEqual([]);
 
