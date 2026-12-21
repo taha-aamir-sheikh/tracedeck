@@ -140,6 +140,9 @@ export function TopBar(props: TopBarProps) {
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
+            // The sessions page filters as you type, so typing anywhere goes there.
+            if (event.target.value !== "" && location.pathname !== "/sessions")
+              navigate("/sessions");
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") event.currentTarget.blur();
