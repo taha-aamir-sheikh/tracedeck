@@ -69,7 +69,11 @@ function readersOf(file: string): string[] {
   return execFileSync(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-Command", script],
-    { encoding: "utf8", env: { ...process.env, LINK_FILE: file } },
+    {
+      encoding: "utf8",
+      // A module path of PowerShell 7, as on GitHub's runners, hides Get-Acl from Windows PowerShell.
+      env: { ...process.env, PSModulePath: "", LINK_FILE: file },
+    },
   )
     .trim()
     .split(/\s+/);
