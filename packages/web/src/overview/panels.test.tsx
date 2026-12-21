@@ -274,7 +274,36 @@ describe("ProjectsPanel", () => {
       within(row)
         .getAllByRole("cell")
         .map(({ textContent }) => textContent),
-    ).toEqual(["storefront", "2", "1h 30m", "250K", "75%", "≈ $75.00"]);
+    ).toEqual([
+      "storefront",
+      "2h ago",
+      "2",
+      "1h 30m",
+      "250K",
+      "75%",
+      "≈ $75.00",
+    ]);
+    expect(within(row).getByText("2h ago").getAttribute("title")).toMatch(
+      /^Jan 14, /,
+    );
+  });
+
+  test("sorts by last active on demand, and by value first", () => {
+    show(<ProjectsPanel state={loaded(summary())} />);
+    const names = () =>
+      screen
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[0]?.textContent);
+    expect(names()).toEqual(["storefront", "docs-site"]);
+    const lastActive = screen.getByRole("button", { name: "Last active" });
+    fireEvent.click(lastActive);
+    expect(names()).toEqual(["docs-site", "storefront"]);
+    expect(lastActive.closest("th")?.getAttribute("aria-sort")).toBe(
+      "descending",
+    );
+    fireEvent.click(lastActive);
+    expect(names()).toEqual(["storefront", "docs-site"]);
   });
 
   test("stacks each project on a phone", () => {
@@ -282,7 +311,7 @@ describe("ProjectsPanel", () => {
     show(<ProjectsPanel state={loaded(summary())} />);
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getAllByRole("listitem")[0]?.textContent).toBe(
-      "storefront≈ $75.002 sessions · 1h 30m · 250K output tokens75%",
+      "storefront≈ $75.00active 2h ago · 2 sessions · 1h 30m · 250K output tokens75%",
     );
   });
 

@@ -71,6 +71,7 @@ export const summary = (more: Partial<SummaryData> = {}): SummaryData => ({
       folder: "C:\\Users\\robin\\acme\\storefront",
       sessions: 2,
       activeMs: 5_400_000,
+      lastActiveAt: "2026-01-14T12:08:00.000Z",
       usage: usage(75),
     },
     {
@@ -78,6 +79,7 @@ export const summary = (more: Partial<SummaryData> = {}): SummaryData => ({
       folder: "/home/robin/acme/docs-site",
       sessions: 1,
       activeMs: 1_800_000,
+      lastActiveAt: "2026-01-14T14:03:00.000Z",
       usage: usage(25),
     },
   ],
