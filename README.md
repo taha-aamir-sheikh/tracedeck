@@ -8,7 +8,7 @@ See how you use Claude Code: your 5-hour window, your weekly pace, and a step-by
 
 <!-- After the first release: [![npm](https://img.shields.io/npm/v/tracedeck.svg)](https://www.npmjs.com/package/tracedeck) -->
 
-![The Overview page of the demo, with made-up data](docs/screenshots/demo-overview.png)
+![A 45-second tour of the demo with made-up data: the 5-hour window, a session replay, learned limits, Secret Shield and Hide names](docs/screenshots/demo.gif)
 
 Made for people on a Claude subscription (Pro, Max or Ultra) who want to know how close they are to a limit, and useful with an API key too. You can [try the demo](https://taha-aamir-sheikh.github.io/tracedeck/) first: it runs in your browser on made-up data.
 
