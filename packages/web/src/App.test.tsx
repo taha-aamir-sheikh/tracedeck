@@ -471,6 +471,21 @@ describe("other pages", () => {
     expect(screen.getByText(/does not publish them as numbers/)).toBeTruthy();
   });
 
+  test("Plan and limits names a chosen project on the one line that follows it", async () => {
+    navigate("/limits");
+    show(<App />);
+    const line = await screen.findByText(/value at API prices/, {
+      selector: "p.multiple",
+    });
+    expect(line.textContent).toContain("last 30 days ?");
+    fireEvent.change(screen.getByRole("combobox", { name: "Project" }), {
+      target: { value: "0" },
+    });
+    expect(line.textContent).toContain("last 30 days, docs-site only ?");
+    fireEvent.click(screen.getByRole("button", { name: "Hide names" }));
+    expect(line.textContent).not.toContain("docs-site");
+  });
+
   test("changing the plan takes Change, a choice and Save, and sends the CSRF token", async () => {
     navigate("/limits");
     show(<App />);

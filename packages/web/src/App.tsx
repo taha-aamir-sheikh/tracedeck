@@ -60,6 +60,7 @@ function Page(props: PageProps) {
         limits={props.limits}
         summary={summary}
         range={filter.range}
+        project={filter.project}
         settings={props.settings}
       />
     );
