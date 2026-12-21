@@ -13,6 +13,8 @@
     "format": "prettier --write .",
     "test": "vitest run src",
     "verify": "pnpm build && pnpm lint && pnpm test && pnpm audit --prod",
+    "pack:npm": "pnpm build && node scripts/pack.mjs",
+    "smoke:npm": "node scripts/smoke-pack.mjs",
     "verify-totals": "pnpm build && node scripts/verify-totals.mjs",
     "screenshots": "pnpm build && vitest run dashboard review -t \"screenshots|for review\""
   },
