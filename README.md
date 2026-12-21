@@ -6,7 +6,7 @@ See how you use Claude Code: your 5-hour window, your weekly pace, and a step-by
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/taha-aamir-sheikh/tracedeck/badge)](https://scorecard.dev/viewer/?uri=github.com/taha-aamir-sheikh/tracedeck)
 
-<!-- After the first release: [![npm](https://img.shields.io/npm/v/tracedeck.svg)](https://www.npmjs.com/package/tracedeck) -->
+[![npm](https://img.shields.io/npm/v/tracedeck.svg)](https://www.npmjs.com/package/tracedeck)
 
 ![A 45-second tour of the demo with made-up data: the 5-hour window, a session replay, learned limits, Secret Shield and Hide names](docs/screenshots/demo.gif)
 
