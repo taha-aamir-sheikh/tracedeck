@@ -4,8 +4,8 @@ import { useState } from "react";
 import { RANGE_NAMES, type Loadable, type Range } from "../api.js";
 import { WindowBars } from "../charts/WindowBars.js";
 import type { Settings } from "../config.js";
-import { count, times, usd } from "../format.js";
-import { Empty, Loaded, Loading, Section } from "../ui.js";
+import { API_PRICES, count, times, usd } from "../format.js";
+import { Empty, Help, Loaded, Loading, Section } from "../ui.js";
 import { AlertSettings } from "./AlertSettings.js";
 
 const PLANS = [
@@ -118,7 +118,8 @@ const Multiple = ({ summary, range }: MultipleProps) => (
   <p className="multiple">
     {summary.planMultiple === null
       ? `${usd(summary.totals.usage.valueUsd)} at API prices, ${RANGE_NAMES[range]}`
-      : `≈ ${times(summary.planMultiple)} the price of this plan, ${RANGE_NAMES[range]}`}
+      : `≈ ${times(summary.planMultiple)} value at API prices, ${RANGE_NAMES[range]}`}{" "}
+    <Help text={API_PRICES} />
   </p>
 );
 
@@ -131,7 +132,9 @@ function Limit({ name, limit }: LimitProps) {
   const { usualUsd, lowUsd, highUsd, hits } = limit;
   return (
     <div>
-      <dt>{name}</dt>
+      <dt>
+        {name} <Help text={API_PRICES} />
+      </dt>
       {usualUsd === null || lowUsd === null || highUsd === null ? (
         <dd>Not enough data yet</dd>
       ) : (

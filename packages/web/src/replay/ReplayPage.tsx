@@ -2,7 +2,7 @@ import { activeUntil } from "@tracedeck/core/spans";
 import type { SessionReplay } from "@tracedeck/server";
 import { useEffect, useMemo, useRef } from "react";
 import { inRange, useApi, type Loadable, type Range } from "../api.js";
-import { ACTIVE_TIME, count, duration } from "../format.js";
+import { ACTIVE_TIME, API_PRICES, count, duration } from "../format.js";
 import { useLive } from "../live.js";
 import { LogText, sessionTitle, useNames } from "../names.js";
 import { Link, navigate } from "../router.js";
@@ -96,6 +96,7 @@ function Header({ replay, select, period }: HeaderProps) {
             <dt>
               {name}
               {name === "Duration" && <Help text={ACTIVE_TIME} />}
+              {name === "Value" && <Help text={API_PRICES} />}
             </dt>
             <dd>
               {value}

@@ -66,7 +66,7 @@ describe("the new pages in a real browser", () => {
 
     await follow("Overview", "Overview");
     expect(multiple(await shown.innerText())).toBe(onPro);
-    expect(await shown.innerText()).toMatch(/your \$20 pro plan/i);
+    expect(await shown.innerText()).toMatch(/you pay \$20\/month on pro/i);
 
     // The badge in the top bar leads to the plan.
     await page.locator(".top-bar .chip").click();

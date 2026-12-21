@@ -1,7 +1,14 @@
 import type { SessionList, SessionRow } from "@tracedeck/server";
 import { useDeferredValue, useMemo, useState } from "react";
 import { apiPath, inRange, useApi, type Filter, type Range } from "../api.js";
-import { ACTIVE_TIME, count, dateTime, duration, usd } from "../format.js";
+import {
+  ACTIVE_TIME,
+  API_PRICES,
+  count,
+  dateTime,
+  duration,
+  usd,
+} from "../format.js";
 import { LogText, PlaceName, sessionTitle, useNames } from "../names.js";
 import { Link, navigate, sessionPath } from "../router.js";
 import {
@@ -154,6 +161,7 @@ function TableHead({ sort, setSort }: SortProps) {
                 </span>
               </button>
               {name === "Duration" && <Help text={ACTIVE_TIME} />}
+              {name === "Value" && <Help text={API_PRICES} />}
             </th>
           );
         })}

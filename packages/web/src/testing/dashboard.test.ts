@@ -32,7 +32,7 @@ describe("dashboard in a real browser", () => {
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/");
     for (const name of [
       "Current 5-hour window",
-      "API-equivalent value",
+      "Value at API prices",
       "Running now",
       "Worth a look",
       "This week",
@@ -42,7 +42,8 @@ describe("dashboard in a real browser", () => {
     const text = await page.locator("main").innerText();
     expect(text).toMatch(/limit/);
     expect(text).toMatch(/from \d+ hits/);
-    expect(text).toMatch(/your \$100 max plan/i);
+    expect(text).toMatch(/you pay \$100\/month on max/i);
+    expect(text).toMatch(/\d+% of your usual limit/);
     expect(text).toContain("Run the whole test suite again");
     expect(text).not.toContain(DEMO_SECRET);
   });

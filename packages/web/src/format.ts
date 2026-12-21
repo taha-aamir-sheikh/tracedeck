@@ -28,6 +28,9 @@ export function percent(share: number): string {
 
 export const ACTIVE_TIME = "Active time. Breaks over 5 min are not counted.";
 
+export const API_PRICES =
+  "What these tokens would cost at Anthropic's public API prices. Not a charge. Your plan price doesn't change.";
+
 export function duration(ms: number): string {
   // Never more than the clock of a replay shows.
   const minutes = Math.floor(ms / 60_000);

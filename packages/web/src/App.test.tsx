@@ -215,7 +215,7 @@ describe("SessionsPage", () => {
     expect(titles()[0]).toContain("Publish");
     fireEvent.click(screen.getByRole("button", { name: "Value" }));
     expect(titles()[0]).toContain("Fix the cart");
-    const header = screen.getByRole("columnheader", { name: "Value" });
+    const header = screen.getByRole("columnheader", { name: /^Value/ });
     expect(header.getAttribute("aria-sort")).toBe("descending");
     fireEvent.click(screen.getByRole("button", { name: "Value" }));
     expect(titles()[0]).toContain("Publish");

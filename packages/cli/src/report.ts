@@ -32,11 +32,11 @@ export function heading({ options, plan }: ReportInput): string[] {
 }
 
 export const valueLabel = (plan: Plan | null): string =>
-  plan === "api" ? "API cost" : "API-equivalent value";
+  plan === "api" ? "Estimated cost" : "Value at API prices";
 
 export function valueNotes({ unpricedCalls }: Usage): string[] {
   const notes = [
-    `Values use Anthropic API list prices checked on ${PRICING.checkedOn}.`,
+    `Values use Anthropic API list prices checked on ${PRICING.checkedOn}. Not a charge: your plan price does not change.`,
   ];
   if (unpricedCalls > 0) {
     notes.push(

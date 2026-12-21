@@ -81,7 +81,7 @@ describe("rows", () => {
         output_tokens: 1000,
         cache_write_tokens: 0,
         cache_read_tokens: 0,
-        value_usd: 1.2346,
+        value_at_api_prices_usd: 1.2346,
       },
     ]);
   });
@@ -110,7 +110,7 @@ describe("rows", () => {
     };
     const day = { date: "2026-01-05", sessions: 1, prompts: 4, usage };
     expect(toCsv(dailyRows([day]))).toBe(
-      "date,sessions,prompts,replies,input_tokens,output_tokens,cache_write_tokens,cache_read_tokens,value_usd\r\n2026-01-05,1,4,2,0,0,0,0,3\r\n",
+      "date,sessions,prompts,replies,input_tokens,output_tokens,cache_write_tokens,cache_read_tokens,value_at_api_prices_usd\r\n2026-01-05,1,4,2,0,0,0,0,3\r\n",
     );
   });
 });

@@ -54,13 +54,13 @@ export const sessionRows = (
     files_changed: session.filesTouched.length,
     errors: session.errors.length,
     ...tokenCells(session.tokens),
-    value_usd: dollars(session.valueUsd),
+    value_at_api_prices_usd: dollars(session.valueUsd),
   }));
 
 const usageCells = ({ calls, tokens, valueUsd }: Usage): ExportRow => ({
   replies: calls,
   ...tokenCells(tokens),
-  value_usd: dollars(valueUsd),
+  value_at_api_prices_usd: dollars(valueUsd),
 });
 
 export const dailyRows = (days: readonly DailyUse[]): ExportRow[] =>

@@ -1,8 +1,8 @@
 import type { SummaryData } from "@tracedeck/core";
 import type { Loadable } from "../api.js";
 import { Timeline } from "../charts/Timeline.js";
-import { clock, usd } from "../format.js";
-import { Empty, Loaded, Section } from "../ui.js";
+import { API_PRICES, clock, percent, usd } from "../format.js";
+import { Empty, Help, Loaded, Section } from "../ui.js";
 import { headline } from "./headline.js";
 
 const fromHits = (hits: number): string =>
@@ -28,20 +28,29 @@ function OpenWindow({ summary }: { readonly summary: SummaryData }) {
         limitAt={limitAt}
         label={`Window from ${clock(start)} to ${clock(end)}, now ${clock(now)}. ${sentence}.`}
       />
+      {usualLimitUsd !== null && usualLimitUsd > 0 && (
+        <p className="big-number">
+          {percent(forecast.usage.valueUsd / usualLimitUsd)}{" "}
+          <small>of your usual limit</small>
+        </p>
+      )}
+      <p className="note">
+        {usd(forecast.usage.valueUsd)} at API prices <Help text={API_PRICES} />
+      </p>
       <dl className="facts">
         <div>
-          <dt>Used so far</dt>
-          <dd className="accent">{usd(forecast.usage.valueUsd)}</dd>
-        </div>
-        <div>
-          <dt>Usual limit</dt>
+          <dt>
+            Usual limit <Help text={API_PRICES} />
+          </dt>
           <dd>
             {usualLimitUsd === null ? "Not known yet" : usd(usualLimitUsd)}
             {usualLimitUsd !== null && <small>{fromHits(forecast.hits)}</small>}
           </dd>
         </div>
         <div>
-          <dt>Burn rate</dt>
+          <dt>
+            Burn rate <Help text={API_PRICES} />
+          </dt>
           <dd>
             {usd(forecast.burnUsdPerHour)}/h<small>last hour</small>
           </dd>
