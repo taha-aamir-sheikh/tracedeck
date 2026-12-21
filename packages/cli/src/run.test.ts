@@ -184,11 +184,20 @@ describe("commands", () => {
       ["--days", "3"],
       ["--port", "80"],
       ["--port", "x"],
+      ["--port", "-1"],
+      ["--extra"],
+      ["--json=yes"],
+      ["summary", "--print-link"],
     ]) {
       const { code, out, err } = await cli(...args);
       expect({ code, out }).toEqual({ code: 2, out: "" });
       expect(err).toContain("tracedeck --help");
     }
+    expect((await cli("--extra")).err).toMatch(/^Unknown option --extra\.\n/);
+    expect((await cli("--port", "-1")).err).toMatch(
+      /^--port needs a value, as in --port <value>\.\n/,
+    );
+    expect((await cli("--json=yes")).err).toMatch(/^--json takes no value\.\n/);
     expect(await cli("summary")).toMatchObject({ code: 1, out: "" });
   });
 });
@@ -258,6 +267,7 @@ describe("unusual folders", () => {
     expect(code).toBe(1);
     expect(out + err).toMatch(/no .*logs/i);
     expect(await readdir(home)).not.toContain(".claude");
+    expect(await readdir(home)).not.toContain(".tracedeck");
   });
 
   test("spaces and letters of any language work in paths", async () => {
